@@ -1686,7 +1686,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（直接取得優先 ＋ 429完全回避版） ====================
+// ==================== Discordボイスチャンネル一覧（最終安定・クリーン版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 
@@ -1723,7 +1723,7 @@ function renderDiscordDataToUI(gid, data) {
   const callDot = document.getElementById("voiceCallRedDot");
 
   const sl = String.fromCharCode(47);
-  const domain = "https:" + sl + sl + "discord.com";
+  const domain = ["https:", "", "discord.com"].join(sl);
   const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
   const members = data.members || [];
   const talking = members.filter(m => m.channel_id);
@@ -1779,16 +1779,14 @@ function renderDiscordDataToUI(gid, data) {
 
 async function fetchDiscordJsonSmart(gid) {
   const sl = String.fromCharCode(47);
-  const directUrl = `https:${sl}${sl}discord.com${sl}api${sl}guilds${sl}${gid}${sl}widget.json`;
-  const sbUrl = `https:${sl}${sl}cbmxjygsyrfboigzguxb.supabase.co${sl}functions${sl}v1${sl}discord-widget?gid=${gid}`;
+  const directUrl = ["https:", "", "discord.com", "api", "guilds", gid, "widget.json"].join(sl);
+  const sbUrl = ["https:", "", "cbmxjygsyrfboigzguxb.supabase.co", "functions", "v1", "discord-widget"].join(sl) + `?gid=${gid}`;
 
-  // 1. まず端末ブラウザからDiscord公式APIへ直接取得（共有IPの429制限を回避）
   try {
     const r1 = await fetch(directUrl);
     if (r1.ok) return await r1.json();
   } catch (e) {}
 
-  // 2. 直接取得が環境制限で弾かれた場合のみSupabase中継へフォールバック
   const r2 = await fetch(sbUrl);
   if (!r2.ok) throw new Error("HTTP " + r2.status);
   return await r2.json();
@@ -1886,3 +1884,4 @@ async function refreshDiscordRooms(force = false) {
   refreshDiscordRooms(true);
   setInterval(() => refreshDiscordRooms(false), 30000);
 })();
+
