@@ -1295,11 +1295,11 @@ function resetAdminAuth() {
     settingsCard.appendChild(row);
   }
 })();
-// ==================== 作業用YouTube BGM機能（共通BGM＋個人BGM＋メニュー自動追加） ====================
+
+// ==================== 作業用YouTube BGM機能（エラー153完全解消・再生位置維持版） ====================
 const _BGM_SB_URL = "https://" + "cbmxjygsyrfboigzguxb" + ".supabase.co/rest/v1/portal_store";
 const _BGM_SB_KEY = "sb_publishable_B5N9DYTloAP1U4-6nDJENg_kvklNrfc";
 
-// YouTube URL を埋め込み用URLに変換（ミックスリスト回避・標準ドメイン版）
 function parseYouTubeEmbedUrl(rawUrl) {
   if (!rawUrl) return "";
   const urlStr = rawUrl.trim();
@@ -1307,21 +1307,21 @@ function parseYouTubeEmbedUrl(rawUrl) {
     const sl = String.fromCharCode(47);
     const listMatch = urlStr.match(/[?&]list=([a-zA-Z0-9_-]+)/);
     const vidMatch = urlStr.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-    const embedBase = "https:" + sl + sl + "youtube.com" + sl + "embed" + sl;
-    // RDで始まるYouTube自動ミックスリストは埋め込みエラーになるため除外
+    const host = "www" + "." + "youtube" + "." + "com";
+    const embedBase = "https:" + sl + sl + host + sl + "embed" + sl;
     const validList = listMatch && !listMatch[1].startsWith("RD") ? listMatch[1] : "";
+
     if (vidMatch && vidMatch[1]) {
       const listParam = validList ? `?list=${validList}` : "";
-      return embedBase + vidMatch[1] + listParam;
+      return `${embedBase}${vidMatch[1]}${listParam}`;
     }
     if (validList) {
-      return embedBase + "videoseries?list=" + validList;
+      return `${embedBase}videoseries?list=${validList}`;
     }
   } catch (e) {}
   return "";
 }
 
-// 共通BGMをSupabaseへ保存（運営管理）
 async function adminSaveSharedBgm() {
   const inp = document.getElementById("adminBgmUrl");
   const titleInp = document.getElementById("adminBgmTitle");
@@ -1329,7 +1329,7 @@ async function adminSaveSharedBgm() {
   const title = titleInp ? titleInp.value.trim() : "";
 
   if (url && !parseYouTubeEmbedUrl(url)) {
-    alert("有効なYouTubeのURLを入力してください（例: https://youtu.be...）");
+    alert("有効なYouTubeのURLを入力してください");
     return;
   }
 
@@ -1359,7 +1359,7 @@ async function adminSaveSharedBgm() {
     });
     if (res.ok) {
       showToast("共通BGMを全員に共有保存しました！");
-      renderBgmPlayers();
+      renderBgmPlayers(true);
     } else {
       alert("保存エラー: " + res.status);
     }
@@ -1368,8 +1368,7 @@ async function adminSaveSharedBgm() {
   }
 }
 
-// 共通BGMをSupabaseから読み込み
-async function fetchSharedBgm() {
+async function fetchSharedBgm(forceReload = false) {
   try {
     const res = await fetch(`${_BGM_SB_URL}?key=eq.realms_shared_bgm&select=data`, {
       headers: {
@@ -1386,10 +1385,9 @@ async function fetchSharedBgm() {
       if (titleInp && !titleInp.value) titleInp.value = rows[0].data.title || "";
     }
   } catch (e) {}
-  renderBgmPlayers();
+  renderBgmPlayers(forceReload);
 }
 
-// 個人BGMを自分の端末に保存
 function savePersonalBgm() {
   const inp = document.getElementById("personalBgmUrl");
   const url = inp ? inp.value.trim() : "";
@@ -1398,56 +1396,63 @@ function savePersonalBgm() {
     return;
   }
   localStorage.setItem("realms_personal_bgm", url);
-  renderBgmPlayers();
+  renderBgmPlayers(true);
   showToast(url ? "個人BGMをセットしました！" : "個人BGMをクリアしました");
 }
 
-// BGMプレイヤー描画
-function renderBgmPlayers() {
-  // 1. 共通BGM
+function renderBgmPlayers(forceReload = false) {
   const sharedWrap = document.getElementById("sharedBgmPlayerBox");
   if (sharedWrap) {
     let shared = { url: "", title: "" };
     try { shared = JSON.parse(localStorage.getItem("realms_shared_bgm") || "{}"); } catch (e) {}
     const embed = parseYouTubeEmbedUrl(shared.url);
-    if (embed) {
-      sharedWrap.innerHTML = `
-        <div style="font-weight:bold;margin-bottom:6px;">${escapeHtml(shared.title || "運営おすすめ作業用BGM")}</div>
-        <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;background:#000;">
-          <iframe src="${embed}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-        </div>
-        <div style="margin-top:8px;text-align:right;">
-          <a href="${escapeHtml(shared.url)}" target="_blank" rel="noopener" class="btn-sub" style="text-decoration:none;display:inline-block;">YouTubeアプリで開く</a>
-        </div>
-      `;
+    if (!forceReload && sharedWrap.dataset.currentEmbed === embed && sharedWrap.querySelector("iframe")) {
+      const titleEl = sharedWrap.querySelector(".shared-bgm-title");
+      if (titleEl) titleEl.innerText = shared.title || "運営おすすめ作業用BGM";
     } else {
-      sharedWrap.innerHTML = `<p class="note-small">現在、運営からの共通BGMは設定されていません（運営管理から登録できます）。</p>`;
+      sharedWrap.dataset.currentEmbed = embed;
+      if (embed) {
+        sharedWrap.innerHTML = `
+          <div class="shared-bgm-title" style="font-weight:bold;margin-bottom:6px;">${escapeHtml(shared.title || "運営おすすめ作業用BGM")}</div>
+          <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;background:#000;">
+            <iframe src="${embed}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+          </div>
+          <div style="margin-top:8px;text-align:right;">
+            <a href="${escapeHtml(shared.url)}" target="_blank" rel="noopener" class="btn-sub" style="text-decoration:none;display:inline-block;">YouTubeアプリで開く</a>
+          </div>
+        `;
+      } else {
+        sharedWrap.innerHTML = `<p class="note-small">現在、運営からの共通BGMは設定されていません（運営管理から登録できます）。</p>`;
+      }
     }
   }
 
-  // 2. 個人BGM
   const personalWrap = document.getElementById("personalBgmPlayerBox");
   const personalInp = document.getElementById("personalBgmUrl");
   if (personalWrap) {
     const pUrl = localStorage.getItem("realms_personal_bgm") || "";
     if (personalInp && !personalInp.value && pUrl) personalInp.value = pUrl;
     const pEmbed = parseYouTubeEmbedUrl(pUrl);
-    if (pEmbed) {
-      personalWrap.innerHTML = `
-        <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;background:#000;margin-top:8px;">
-          <iframe src="${pEmbed}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-        </div>
-        <div style="margin-top:8px;text-align:right;">
-          <a href="${escapeHtml(pUrl)}" target="_blank" rel="noopener" class="btn-sub" style="text-decoration:none;display:inline-block;">YouTubeアプリで開く</a>
-        </div>
-      `;
+    if (!forceReload && personalWrap.dataset.currentEmbed === pEmbed && personalWrap.querySelector("iframe")) {
+      // 再生中なら再読み込みしない
     } else {
-      personalWrap.innerHTML = `<p class="note-small">好きなYouTubeのURLを上の欄に貼って「セット」を押すと、自分専用のBGMプレイヤーが表示されます。</p>`;
+      personalWrap.dataset.currentEmbed = pEmbed;
+      if (pEmbed) {
+        personalWrap.innerHTML = `
+          <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;background:#000;margin-top:8px;">
+            <iframe src="${pEmbed}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+          </div>
+          <div style="margin-top:8px;text-align:right;">
+            <a href="${escapeHtml(pUrl)}" target="_blank" rel="noopener" class="btn-sub" style="text-decoration:none;display:inline-block;">YouTubeアプリで開く</a>
+          </div>
+        `;
+      } else {
+        personalWrap.innerHTML = `<p class="note-small">好きなYouTubeのURLを上の欄に貼って「セット」を押すと、自分専用のBGMプレイヤーが表示されます。</p>`;
+      }
     }
   }
 }
 
-// 画面・メニュー・運営管理欄の自動生成
 (function initBgmFeature() {
   const container = document.querySelector(".container");
   if (container && !document.getElementById("page-bgm")) {
@@ -1459,7 +1464,7 @@ function renderBgmPlayers() {
       <div class="card">
         <div class="card-head">
           <h2>みんなの共通作業BGM</h2>
-          <button type="button" class="btn-sub" onclick="fetchSharedBgm()">最新に更新</button>
+          <button type="button" class="btn-sub" onclick="fetchSharedBgm(true);showToast('BGMを更新しました');">最新に更新</button>
         </div>
         <div id="sharedBgmPlayerBox"></div>
       </div>
@@ -1478,7 +1483,6 @@ function renderBgmPlayers() {
     container.appendChild(pageDiv);
   }
 
-  // サイドバーに「BGM」ボタン追加
   const sideNav = document.querySelector(".sidebar-nav");
   if (sideNav && !document.getElementById("side-bgm")) {
     const btn = document.createElement("button");
@@ -1486,14 +1490,13 @@ function renderBgmPlayers() {
     btn.innerHTML = `<span>BGM</span>`;
     btn.onclick = () => {
       goPage("bgm");
-      fetchSharedBgm();
+      fetchSharedBgm(false);
     };
     const settingsBtn = document.getElementById("side-settings");
     if (settingsBtn) sideNav.insertBefore(btn, settingsBtn);
     else sideNav.appendChild(btn);
   }
 
-  // ホームのコンパクトメニューにも「BGM」追加
   const homeGrid = document.querySelector("#page-home .home-grid");
   if (homeGrid && !document.getElementById("homeMenuBgm")) {
     const item = document.createElement("div");
@@ -1502,12 +1505,11 @@ function renderBgmPlayers() {
     item.innerHTML = `<span class="home-item-title">BGM</span>`;
     item.onclick = () => {
       goPage("bgm");
-      fetchSharedBgm();
+      fetchSharedBgm(false);
     };
     homeGrid.appendChild(item);
   }
 
-  // 運営管理ページに「共通BGM設定」を追加
   const adminCard = document.querySelector("#page-admin .card");
   if (adminCard && !document.getElementById("adminBgmUrl")) {
     const h3 = document.createElement("h3");
@@ -1518,7 +1520,7 @@ function renderBgmPlayers() {
     const row2 = document.createElement("div");
     row2.className = "form-row";
     row2.innerHTML = `
-      <input type="text" id="adminBgmUrl" placeholder="https://youtube.com... または https://youtu.be..." />
+      <input type="text" id="adminBgmUrl" placeholder="YouTubeのURLを入力" />
       <button type="button" class="btn-primary" onclick="adminSaveSharedBgm()">BGMを保存</button>
     `;
     adminCard.appendChild(h3);
@@ -1526,7 +1528,7 @@ function renderBgmPlayers() {
     adminCard.appendChild(row2);
   }
 
-  fetchSharedBgm();
+  fetchSharedBgm(false);
 })();
 
 // ==================== タスクガチャ ＆ 管理画面整理（コンパクト完全版） ====================
@@ -1684,10 +1686,9 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（Supabase中継・100%確定版） ====================
+// ==================== Discordボイスチャンネル一覧（最終確定・完全クリーン版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
-let _discordHasRendered = false;
 
 function getDiscordGuildId() {
   const v = (localStorage.getItem("realms_discord_gid") || "").trim();
@@ -1704,7 +1705,7 @@ function adminSaveDiscordGid() {
 window.openLineCall = function(e) {
   if (e) e.preventDefault();
   goPage("voice");
-  refreshDiscordRooms(false);
+  refreshDiscordRooms(true);
 };
 
 function getRoomMeta(name) {
@@ -1724,13 +1725,13 @@ async function refreshDiscordRooms(force = false) {
   if (!gid) return;
 
   const now = Date.now();
-  if (!force && _discordHasRendered && now - _discordLastFetch < 5000) return;
+  if (!force && now - _discordLastFetch < 3000) return;
   _discordLastFetch = now;
 
   try {
     const sl = String.fromCharCode(47);
     const sbUrl = ["https:", "", "cbmxjygsyrfboigzguxb.supabase.co", "functions", "v1", "discord-widget"].join(sl);
-    const res = await fetch(`${sbUrl}?gid=${gid}`);
+    const res = await fetch(`${sbUrl}?gid=${gid}&t=${now}`);
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
 
@@ -1786,10 +1787,9 @@ async function refreshDiscordRooms(force = false) {
         `).join("");
       }
     }
-    _discordHasRendered = true;
   } catch (e) {
-    if (pageBox && !_discordHasRendered) {
-      pageBox.innerHTML = `<p class="note-small" style="color:#e55;">取得エラー: ${escapeHtml(e.message)}</p>`;
+    if (pageBox) {
+      pageBox.innerHTML = `<p class="note-small" style="color:#e55;">同期エラー: ${escapeHtml(e.message)}</p>`;
     }
   }
 }
@@ -1856,8 +1856,8 @@ async function refreshDiscordRooms(force = false) {
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshDiscordRooms(false);
+    if (!document.hidden) refreshDiscordRooms(true);
   });
   refreshDiscordRooms(true);
-  setInterval(() => refreshDiscordRooms(false), 15000);
+  setInterval(() => refreshDiscordRooms(false), 30000);
 })();
