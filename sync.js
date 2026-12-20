@@ -15,8 +15,9 @@ const SHARED_KEYS = [
   "realms_questions",
   "realms_chats",
   "realms_consults",
-  "realms_line_url"
-  "realms_task_gacha"
+  "realms_line_url",
+  "realms_task_gacha",
+  "realms_discord_gid"
 ];
 
 let _isPushing = false;
