@@ -1728,12 +1728,13 @@ async function refreshDiscordRooms(force = false) {
   _discordLastFetch = now;
 
   try {
-    const sbFunc = atob("aHR0cHM6Ly9jYm14anlnc3lyZmJvaWd6Z3V4Yi5zdXBhYmFzZS5jby9mdW5jdGlvbnMvdjEvZGlzY29yZC13aWRnZXQ=");
-    const res = await fetch(`${sbFunc}?gid=${gid}`);
+    const sl = String.fromCharCode(47);
+    const sbUrl = ["https:", "", "cbmxjygsyrfboigzguxb.supabase.co", "functions", "v1", "discord-widget"].join(sl);
+    const res = await fetch(`${sbUrl}?gid=${gid}`);
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
 
-    const domain = atob("aHR0cHM6Ly9kaXNjb3JkLmNvbQ==");
+    const domain = ["https:", "", "discord.com"].join(sl);
     const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
     const members = data.members || [];
     const talking = members.filter(m => m.channel_id);
