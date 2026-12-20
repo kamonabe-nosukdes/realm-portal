@@ -1686,7 +1686,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（最終確定・完全クリーン版） ====================
+// ==================== Discordボイスチャンネル一覧（429完全耐性・キャッシュ保持版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 
@@ -1705,7 +1705,7 @@ function adminSaveDiscordGid() {
 window.openLineCall = function(e) {
   if (e) e.preventDefault();
   goPage("voice");
-  refreshDiscordRooms(true);
+  refreshDiscordRooms(false);
 };
 
 function getRoomMeta(name) {
@@ -1717,79 +1717,94 @@ function getRoomMeta(name) {
   return { cat: "✨ Bot作成・カスタム部屋", limit: 0, note: "" };
 }
 
-async function refreshDiscordRooms(force = false) {
-  const gid = getDiscordGuildId();
+function renderDiscordDataToUI(gid, data) {
   const pageBox = document.getElementById("discordVoicePageList");
   const topBar = document.getElementById("topVoiceSlimBar");
   const callDot = document.getElementById("voiceCallRedDot");
+
+  const sl = String.fromCharCode(47);
+  const domain = ["https:", "", "discord.com"].join(sl);
+  const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
+  const members = data.members || [];
+  const talking = members.filter(m => m.channel_id);
+
+  if (callDot) callDot.style.display = talking.length > 0 ? "block" : "none";
+
+  if (topBar) {
+    if (talking.length === 0) {
+      topBar.innerHTML = `<span style="opacity:0.6;">🔊 ボイス通話：現在空き（タップして部屋を見る）</span>`;
+    } else {
+      const chMap = {};
+      channels.forEach(c => { chMap[c.id] = c.name; });
+      const listTxt = talking.map(m => `${escapeHtml(m.username)}（${escapeHtml(chMap[m.channel_id] || "通話中")}）`).join(" / ");
+      topBar.innerHTML = `<span style="color:#ff5252;font-weight:bold;">● 通話中:</span> <span>${listTxt}</span>`;
+    }
+  }
+
+  if (pageBox) {
+    if (channels.length === 0) {
+      pageBox.innerHTML = `<p class="note-small">ボイスチャンネルが見つかりません。</p>`;
+    } else {
+      const groups = {};
+      channels.forEach(ch => {
+        const meta = getRoomMeta(ch.name);
+        if (!groups[meta.cat]) groups[meta.cat] = [];
+        groups[meta.cat].push({ ch, meta });
+      });
+
+      pageBox.innerHTML = Object.entries(groups).map(([catTitle, items]) => `
+        <h3 style="margin:12px 0 6px; font-size:0.95rem;">${escapeHtml(catTitle)}</h3>
+        ${items.map(({ ch, meta }) => {
+          const inRoom = members.filter(m => m.channel_id === ch.id);
+          const isFull = meta.limit > 0 && inRoom.length >= meta.limit;
+          const joinUrl = `${domain}/channels/${gid}/${ch.id}`;
+          const countTxt = meta.limit > 0 ? `${inRoom.length}/${meta.limit}人` : `${inRoom.length}人`;
+          const userBadges = inRoom.length
+            ? inRoom.map(m => `<span class="tag" style="margin-right:4px;">${escapeHtml(m.username)}</span>`).join("")
+            : `<span class="note-small" style="margin:0;">${meta.note ? escapeHtml(meta.note) : "空き（通話なし）"}</span>`;
+          return `
+            <div class="wish-item" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+              <div>
+                <div style="font-weight:bold; margin-bottom:4px;">🔊 ${escapeHtml(ch.name)} <span class="note-small" style="margin-left:4px;">(${countTxt}${isFull ? "・満員" : ""})</span></div>
+                <div>${userBadges}</div>
+              </div>
+              <a href="${joinUrl}" target="_blank" rel="noopener" class="${isFull ? "btn-sub" : "btn-primary"}" style="text-decoration:none; white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</a>
+            </div>
+          `;
+        }).join("")}
+      `).join("");
+    }
+  }
+}
+
+async function refreshDiscordRooms(force = false) {
+  const gid = getDiscordGuildId();
+  const pageBox = document.getElementById("discordVoicePageList");
   if (!gid) return;
 
+  // まず端末保存済みのキャッシュがあれば即座に描画して「読み込み中」や「429エラー」を防ぐ
+  const cachedRaw = localStorage.getItem("realms_discord_cache");
+  if (cachedRaw && pageBox && (!pageBox.innerHTML.trim() || pageBox.innerText.includes("読み込み中") || pageBox.innerText.includes("同期エラー"))) {
+    try { renderDiscordDataToUI(gid, JSON.parse(cachedRaw)); } catch (e) {}
+  }
+
   const now = Date.now();
-  if (!force && now - _discordLastFetch < 3000) return;
+  if (!force && now - _discordLastFetch < 10000) return;
   _discordLastFetch = now;
 
   try {
     const sl = String.fromCharCode(47);
     const sbUrl = ["https:", "", "cbmxjygsyrfboigzguxb.supabase.co", "functions", "v1", "discord-widget"].join(sl);
-    const res = await fetch(`${sbUrl}?gid=${gid}&t=${now}`);
+    const res = await fetch(`${sbUrl}?gid=${gid}`);
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
 
-    const domain = ["https:", "", "discord.com"].join(sl);
-    const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
-    const members = data.members || [];
-    const talking = members.filter(m => m.channel_id);
-
-    if (callDot) callDot.style.display = talking.length > 0 ? "block" : "none";
-
-    if (topBar) {
-      if (talking.length === 0) {
-        topBar.innerHTML = `<span style="opacity:0.6;">🔊 ボイス通話：現在空き（タップして部屋を見る）</span>`;
-      } else {
-        const chMap = {};
-        channels.forEach(c => { chMap[c.id] = c.name; });
-        const listTxt = talking.map(m => `${escapeHtml(m.username)}（${escapeHtml(chMap[m.channel_id] || "通話中")}）`).join(" / ");
-        topBar.innerHTML = `<span style="color:#ff5252;font-weight:bold;">● 通話中:</span> <span>${listTxt}</span>`;
-      }
-    }
-
-    if (pageBox) {
-      if (channels.length === 0) {
-        pageBox.innerHTML = `<p class="note-small">ボイスチャンネルが見つかりません。</p>`;
-      } else {
-        const groups = {};
-        channels.forEach(ch => {
-          const meta = getRoomMeta(ch.name);
-          if (!groups[meta.cat]) groups[meta.cat] = [];
-          groups[meta.cat].push({ ch, meta });
-        });
-
-        pageBox.innerHTML = Object.entries(groups).map(([catTitle, items]) => `
-          <h3 style="margin:12px 0 6px; font-size:0.95rem;">${escapeHtml(catTitle)}</h3>
-          ${items.map(({ ch, meta }) => {
-            const inRoom = members.filter(m => m.channel_id === ch.id);
-            const isFull = meta.limit > 0 && inRoom.length >= meta.limit;
-            const joinUrl = `${domain}/channels/${gid}/${ch.id}`;
-            const countTxt = meta.limit > 0 ? `${inRoom.length}/${meta.limit}人` : `${inRoom.length}人`;
-            const userBadges = inRoom.length
-              ? inRoom.map(m => `<span class="tag" style="margin-right:4px;">${escapeHtml(m.username)}</span>`).join("")
-              : `<span class="note-small" style="margin:0;">${meta.note ? escapeHtml(meta.note) : "空き（通話なし）"}</span>`;
-            return `
-              <div class="wish-item" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
-                <div>
-                  <div style="font-weight:bold; margin-bottom:4px;">🔊 ${escapeHtml(ch.name)} <span class="note-small" style="margin-left:4px;">(${countTxt}${isFull ? "・満員" : ""})</span></div>
-                  <div>${userBadges}</div>
-                </div>
-                <a href="${joinUrl}" target="_blank" rel="noopener" class="${isFull ? "btn-sub" : "btn-primary"}" style="text-decoration:none; white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</a>
-              </div>
-            `;
-          }).join("")}
-        `).join("");
-      }
-    }
+    localStorage.setItem("realms_discord_cache", JSON.stringify(data));
+    renderDiscordDataToUI(gid, data);
   } catch (e) {
-    if (pageBox) {
-      pageBox.innerHTML = `<p class="note-small" style="color:#e55;">同期エラー: ${escapeHtml(e.message)}</p>`;
+    // すでにキャッシュが表示されていればエラー文で上書きしない
+    if (pageBox && !localStorage.getItem("realms_discord_cache")) {
+      pageBox.innerHTML = `<p class="note-small">ただいま通話サーバーが混み合っています（数秒後に自動再取得します）</p>`;
     }
   }
 }
@@ -1856,7 +1871,7 @@ async function refreshDiscordRooms(force = false) {
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshDiscordRooms(true);
+    if (!document.hidden) refreshDiscordRooms(false);
   });
   refreshDiscordRooms(true);
   setInterval(() => refreshDiscordRooms(false), 30000);
