@@ -1686,7 +1686,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（429完全耐性・キャッシュ保持版） ====================
+// ==================== Discordボイスチャンネル一覧（直接取得優先 ＋ 429完全回避版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 
@@ -1723,7 +1723,7 @@ function renderDiscordDataToUI(gid, data) {
   const callDot = document.getElementById("voiceCallRedDot");
 
   const sl = String.fromCharCode(47);
-  const domain = ["https:", "", "discord.com"].join(sl);
+  const domain = "https:" + sl + sl + "discord.com";
   const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
   const members = data.members || [];
   const talking = members.filter(m => m.channel_id);
@@ -1777,12 +1777,28 @@ function renderDiscordDataToUI(gid, data) {
   }
 }
 
+async function fetchDiscordJsonSmart(gid) {
+  const sl = String.fromCharCode(47);
+  const directUrl = `https:${sl}${sl}discord.com${sl}api${sl}guilds${sl}${gid}${sl}widget.json`;
+  const sbUrl = `https:${sl}${sl}cbmxjygsyrfboigzguxb.supabase.co${sl}functions${sl}v1${sl}discord-widget?gid=${gid}`;
+
+  // 1. まず端末ブラウザからDiscord公式APIへ直接取得（共有IPの429制限を回避）
+  try {
+    const r1 = await fetch(directUrl);
+    if (r1.ok) return await r1.json();
+  } catch (e) {}
+
+  // 2. 直接取得が環境制限で弾かれた場合のみSupabase中継へフォールバック
+  const r2 = await fetch(sbUrl);
+  if (!r2.ok) throw new Error("HTTP " + r2.status);
+  return await r2.json();
+}
+
 async function refreshDiscordRooms(force = false) {
   const gid = getDiscordGuildId();
   const pageBox = document.getElementById("discordVoicePageList");
   if (!gid) return;
 
-  // まず端末保存済みのキャッシュがあれば即座に描画して「読み込み中」や「429エラー」を防ぐ
   const cachedRaw = localStorage.getItem("realms_discord_cache");
   if (cachedRaw && pageBox && (!pageBox.innerHTML.trim() || pageBox.innerText.includes("読み込み中") || pageBox.innerText.includes("同期エラー"))) {
     try { renderDiscordDataToUI(gid, JSON.parse(cachedRaw)); } catch (e) {}
@@ -1793,16 +1809,10 @@ async function refreshDiscordRooms(force = false) {
   _discordLastFetch = now;
 
   try {
-    const sl = String.fromCharCode(47);
-    const sbUrl = ["https:", "", "cbmxjygsyrfboigzguxb.supabase.co", "functions", "v1", "discord-widget"].join(sl);
-    const res = await fetch(`${sbUrl}?gid=${gid}`);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const data = await res.json();
-
+    const data = await fetchDiscordJsonSmart(gid);
     localStorage.setItem("realms_discord_cache", JSON.stringify(data));
     renderDiscordDataToUI(gid, data);
   } catch (e) {
-    // すでにキャッシュが表示されていればエラー文で上書きしない
     if (pageBox && !localStorage.getItem("realms_discord_cache")) {
       pageBox.innerHTML = `<p class="note-small">ただいま通話サーバーが混み合っています（数秒後に自動再取得します）</p>`;
     }
