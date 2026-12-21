@@ -1733,9 +1733,10 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（アプリ直通リンク・クラウド共有キャッシュ版） ====================
+ // ==================== Discordボイスチャンネル一覧（正規アプリ直通・招待フォールバック・完全版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
+let _discordInviteUrl = "";
 
 function getDiscordGuildId() {
   const v = (localStorage.getItem("realms_discord_gid") || "").trim();
@@ -1767,15 +1768,18 @@ function getRoomMeta(name) {
 function joinDiscordRoom(gid, chId) {
   const sl = String.fromCharCode(47);
   const path = chId ? `channels/${gid}/${chId}` : `channels/${gid}`;
-  const appUrl = "discord:" + sl + sl + "-" + sl + path;
-  const webUrl = ["https:", "", "discord.com", path].join(sl);
+  const appUrl = "discord:" + sl + sl + "discord.com" + sl + path;
+  const fallbackUrl = _discordInviteUrl || (["https:", "", "discord.com", "channels", gid].join(sl));
+
   window.location.href = appUrl;
   setTimeout(() => {
-    if (!document.hidden) window.open(webUrl, "_blank", "noopener");
-  }, 800);
+    if (!document.hidden) window.open(fallbackUrl, "_blank", "noopener");
+  }, 900);
 }
 
 function renderDiscordDataToUI(gid, data) {
+  if (data && data.instant_invite) _discordInviteUrl = data.instant_invite;
+
   const pageBox = document.getElementById("discordVoicePageList");
   const topBar = document.getElementById("topVoiceSlimBar");
   const callDot = document.getElementById("voiceCallRedDot");
