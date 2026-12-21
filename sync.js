@@ -18,7 +18,6 @@ const SHARED_KEYS = [
   "realms_line_url",
   "realms_task_gacha",
   "realms_discord_gid",
-  "realms_discord_cache",
   "realms_librarian_books",
   "realms_polls"
 ];
