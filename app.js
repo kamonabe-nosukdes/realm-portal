@@ -1733,7 +1733,7 @@ function delGachaItem(i) {
   }
 })();
 
- // ==================== Discordボイスチャンネル一覧（正規アプリ直通・招待フォールバック・完全版） ====================
+// ==================== Discordボイスチャンネル一覧（スマホ直通・PC案内ハイブリッド完全版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 let _discordInviteUrl = "";
@@ -1765,10 +1765,23 @@ function getRoomMeta(name) {
   return { cat: "✨ Bot作成・カスタム部屋", limit: 0, note: "" };
 }
 
-function joinDiscordRoom() {
+function joinDiscordRoom(gid, chId, chName) {
   const sl = String.fromCharCode(47);
-  const url = _discordInviteUrl || ["https:", "", "discord.com", "app"].join(sl);
-  window.open(url, "_blank", "noopener");
+  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const fallbackUrl = _discordInviteUrl || (["https:", "", "discord.com", "channels", gid].join(sl));
+
+  if (isMobile && chId) {
+    const appUrl = "discord:" + sl + sl + "discord.com" + sl + `channels/${gid}/${chId}`;
+    window.location.href = appUrl;
+    setTimeout(() => {
+      if (!document.hidden) window.open(fallbackUrl, "_blank", "noopener");
+    }, 900);
+  } else {
+    if (chName && typeof showToast === "function") {
+      showToast(`Discordを開きます →「${chName}」に参加してください`);
+    }
+    window.open(fallbackUrl, "_blank", "noopener");
+  }
 }
 
 function renderDiscordDataToUI(gid, data) {
@@ -1821,7 +1834,7 @@ function renderDiscordDataToUI(gid, data) {
                 <div style="font-weight:bold; margin-bottom:4px;">🔊 ${escapeHtml(ch.name)} <span class="note-small" style="margin-left:4px;">(${countTxt}${isFull ? "・満員" : ""})</span></div>
                 <div>${userBadges}</div>
               </div>
-              <button type="button" onclick="joinDiscordRoom('${gid}','${ch.id}')" class="${isFull ? "btn-sub" : "btn-primary"}" style="white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</button>
+              <button type="button" onclick="joinDiscordRoom('${gid}','${ch.id}','${escapeHtml(ch.name)}')" class="${isFull ? "btn-sub" : "btn-primary"}" style="white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</button>
             </div>
           `;
         }).join("")}
