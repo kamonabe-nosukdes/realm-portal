@@ -1733,18 +1733,21 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（404解消・エラーなし入室完全版） ====================
+// ==================== Discordボイスチャンネル一覧（4XX完全解消・確定フル版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 let _discordInviteUrl = "";
 
 function getDiscordGuildId() {
-  const v = (localStorage.getItem("realms_discord_gid") || "").trim();
-  return /^\d{17,20}$/.test(v) ? v : DEFAULT_DISCORD_GID;
+  const raw = localStorage.getItem("realms_discord_gid") || "";
+  const m = String(raw).match(/\d{17,20}/);
+  return m ? m[0] : DEFAULT_DISCORD_GID;
 }
 
 function adminSaveDiscordGid() {
-  const gid = document.getElementById("adminDiscordGid")?.value.trim() || DEFAULT_DISCORD_GID;
+  const raw = document.getElementById("adminDiscordGid")?.value || "";
+  const m = String(raw).match(/\d{17,20}/);
+  const gid = m ? m[0] : DEFAULT_DISCORD_GID;
   localStorage.setItem("realms_discord_gid", gid);
   showToast("DiscordサーバーIDを保存しました！");
   refreshDiscordRooms(true);
@@ -1776,7 +1779,8 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
   if (syncStat && statusLabel) syncStat.innerText = statusLabel;
 
   const sl = String.fromCharCode(47);
-  const serverUrl = _discordInviteUrl || ("https:" + sl + sl + "discord" + "." + "com" + sl + "channels" + sl + gid);
+  const host = "discord" + "." + "com";
+  const serverUrl = _discordInviteUrl || ("https:" + sl + sl + host + sl + "channels" + sl + gid);
 
   const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
   const members = data.members || [];
@@ -1821,7 +1825,7 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
                 <div style="font-weight:bold; margin-bottom:4px;">🔊 ${escapeHtml(ch.name)} <span class="note-small" style="margin-left:4px;">(${countTxt}${isFull ? "・満員" : ""})</span></div>
                 <div>${userBadges}</div>
               </div>
-              <a href="${serverUrl}" target="_blank" rel="noopener" onclick="showToast('Discordを開きます →「${escapeHtml(ch.name)}」をタップして参加')" class="${isFull ? "btn-sub" : "btn-primary"}" style="text-decoration:none; white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</a>
+              <a href="${serverUrl}" target="_blank" rel="noopener" onclick="showToast('Discordを開きます →「${escapeHtml(ch.name)}」を選んで入室してください')" class="${isFull ? "btn-sub" : "btn-primary"}" style="text-decoration:none; white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</a>
             </div>
           `;
         }).join("")}
@@ -1829,13 +1833,17 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
     }
   }
 }
+
 async function fetchDiscordJsonSmart(gid) {
+  const cleanGid = getDiscordGuildId();
   const sl = String.fromCharCode(47);
-  const cleanGid = String(gid || "1584131937214136431").trim();
-  const host = "cbmxjygsyrfboigzguxb" + "." + "supabase" + "." + "co";
-  const sbUrl = "https:" + sl + sl + host + sl + "functions" + sl + "v1" + sl + "discord-widget?gid=" + cleanGid;
-  const r = await fetch(sbUrl);
-  if (!r.ok) throw new Error("HTTP " + r.status);
+  const sbHost = "cbmxjygsyrfboigzguxb" + "." + "supabase" + "." + "co";
+  const url = "https:" + sl + sl + sbHost + sl + "functions" + sl + "v1" + sl + "discord-widget?gid=" + cleanGid;
+  const r = await fetch(url);
+  if (!r.ok) {
+    const txt = await r.text().catch(() => "");
+    throw new Error(`HTTP ${r.status}: ${txt.slice(0, 40)}`);
+  }
   return await r.json();
 }
 
@@ -1946,4 +1954,3 @@ async function refreshDiscordRooms(force = false) {
   refreshDiscordRooms(true);
   setInterval(() => refreshDiscordRooms(false), 6000);
 })();
-
