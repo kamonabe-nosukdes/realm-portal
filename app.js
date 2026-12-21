@@ -1767,20 +1767,22 @@ function getRoomMeta(name) {
 
 function joinDiscordRoom(gid, chId, chName) {
   const sl = String.fromCharCode(47);
+  const path = chId ? `channels/${gid}/${chId}` : `channels/${gid}`;
+  const appUrl = "discord:" + sl + sl + "discord.com" + sl + path;
+  const webUrl = ["https:", "", "discord.com", path].join(sl);
   const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-  const fallbackUrl = _discordInviteUrl || (["https:", "", "discord.com", "channels", gid].join(sl));
 
-  if (isMobile && chId) {
-    const appUrl = "discord:" + sl + sl + "discord.com" + sl + `channels/${gid}/${chId}`;
+  if (chName && typeof showToast === "function") {
+    showToast(`「${chName}」を開きます...`);
+  }
+
+  if (isMobile) {
     window.location.href = appUrl;
     setTimeout(() => {
-      if (!document.hidden) window.open(fallbackUrl, "_blank", "noopener");
-    }, 900);
+      if (!document.hidden) window.open(webUrl, "_blank", "noopener");
+    }, 1000);
   } else {
-    if (chName && typeof showToast === "function") {
-      showToast(`Discordを開きます →「${chName}」に参加してください`);
-    }
-    window.open(fallbackUrl, "_blank", "noopener");
+    window.open(webUrl, "_blank", "noopener");
   }
 }
 
