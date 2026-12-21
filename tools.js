@@ -469,3 +469,355 @@ document.querySelectorAll("#toolTabs button").forEach(btn => {
   if (btn.innerText.includes("3種")) btn.innerText = btn.innerText.replace("3種", "4種");
 });
 
+// ==================== アンケート機能（運営公式枠 ＋ 誰でも作成枠 ＋ 複数選択・匿名・リミット対応） ====================
+function getPollsList() {
+  try {
+    const arr = JSON.parse(localStorage.getItem("realms_polls") || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function savePollsList(list) {
+  localStorage.setItem("realms_polls", JSON.stringify(list));
+  renderPollsPage();
+  renderAdminPollsList();
+  updatePollBadge();
+}
+
+function isPollExpiredOrFull(p) {
+  if (p.closed) return true;
+  if (p.deadline && Date.now() >= new Date(p.deadline).getTime()) return true;
+  if (p.maxVoters && p.maxVoters > 0) {
+    const uniqueVoters = new Set();
+    (p.options || []).forEach(o => (o.voters || []).forEach(v => uniqueVoters.add(v)));
+    if (uniqueVoters.size >= p.maxVoters) return true;
+  }
+  return false;
+}
+
+function createPollCommon(isOfficial) {
+  const prefix = isOfficial ? "adminPoll" : "userPoll";
+  const titleEl = document.getElementById(prefix + "Title");
+  const title = titleEl ? titleEl.value.trim() : "";
+  if (!title) {
+    alert("アンケートの質問文を入力してください");
+    return;
+  }
+  const opts = [];
+  for (let i = 1; i <= 5; i++) {
+    const v = document.getElementById(prefix + "Opt-" + i)?.value.trim();
+    if (v) opts.push({ text: v, voters: [] });
+  }
+  if (opts.length < 2) {
+    alert("選択肢を2つ以上入力してください");
+    return;
+  }
+
+  const allowMulti = !!document.getElementById(prefix + "Multi")?.checked;
+  const isAnon = !!document.getElementById(prefix + "Anon")?.checked;
+  const deadlineVal = document.getElementById(prefix + "Deadline")?.value || "";
+  const maxVotersVal = parseInt(document.getElementById(prefix + "MaxVoters")?.value || "0", 10) || 0;
+
+  const author = isOfficial ? "運営" : ((typeof playerName !== "undefined" && playerName) ? playerName : "メンバー");
+  const now = new Date();
+  const dateStr = `${now.getMonth() + 1}/${now.getDate()}`;
+  const list = getPollsList();
+
+  list.unshift({
+    id: String(Date.now()),
+    isOfficial: !!isOfficial,
+    title,
+    author,
+    date: dateStr,
+    closed: false,
+    allowMulti,
+    isAnon,
+    deadline: deadlineVal,
+    maxVoters: maxVotersVal,
+    options: opts
+  });
+
+  if (titleEl) titleEl.value = "";
+  for (let i = 1; i <= 5; i++) {
+    const el = document.getElementById(prefix + "Opt-" + i);
+    if (el) el.value = "";
+  }
+  if (document.getElementById(prefix + "Multi")) document.getElementById(prefix + "Multi").checked = false;
+  if (document.getElementById(prefix + "Anon")) document.getElementById(prefix + "Anon").checked = false;
+  if (document.getElementById(prefix + "Deadline")) document.getElementById(prefix + "Deadline").value = "";
+  if (document.getElementById(prefix + "MaxVoters")) document.getElementById(prefix + "MaxVoters").value = "";
+
+  savePollsList(list);
+  if (typeof showToast === "function") showToast(isOfficial ? "公式アンケートを公開しました！" : "アンケートを作成しました！");
+}
+
+function votePollOption(pollId, optIdx) {
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const list = getPollsList();
+  const poll = list.find(p => p.id === pollId);
+  if (!poll || isPollExpiredOrFull(poll)) return;
+
+  const targetOpt = poll.options[optIdx];
+  if (!targetOpt) return;
+  targetOpt.voters = targetOpt.voters || [];
+  const already = targetOpt.voters.includes(me);
+
+  if (poll.allowMulti) {
+    if (already) {
+      targetOpt.voters = targetOpt.voters.filter(u => u !== me);
+    } else {
+      targetOpt.voters.push(me);
+    }
+  } else {
+    poll.options.forEach(o => {
+      o.voters = (o.voters || []).filter(u => u !== me);
+    });
+    if (!already) {
+      targetOpt.voters.push(me);
+    }
+  }
+  savePollsList(list);
+}
+
+function toggleClosePoll(pollId) {
+  const list = getPollsList();
+  const poll = list.find(p => p.id === pollId);
+  if (!poll) return;
+  poll.closed = !poll.closed;
+  if (!poll.closed) {
+    poll.deadline = "";
+    poll.maxVoters = 0;
+  }
+  savePollsList(list);
+}
+
+function deletePoll(pollId) {
+  if (!confirm("このアンケートを削除しますか？")) return;
+  const list = getPollsList().filter(p => p.id !== pollId);
+  savePollsList(list);
+}
+
+function buildPollCardHtml(p, me) {
+  const isClosed = isPollExpiredOrFull(p);
+  const totalVotes = p.options.reduce((sum, o) => sum + (o.voters?.length || 0), 0);
+  const uniqueVoters = new Set();
+  p.options.forEach(o => (o.voters || []).forEach(v => uniqueVoters.add(v)));
+
+  const isAdmin = typeof isAdminDevice !== "undefined" && isAdminDevice;
+  const canManage = p.isOfficial ? isAdmin : (p.author === me || isAdmin);
+
+  const badges = [
+    `<span class="tag">${isClosed ? "締切済み" : "受付中"}</span>`,
+    p.allowMulti ? `<span class="tag">複数選択OK</span>` : `<span class="tag">1つ選択</span>`,
+    p.isAnon ? `<span class="tag">匿名投票</span>` : ""
+  ].filter(Boolean).join(" ");
+
+  const limitInfo = [];
+  if (p.deadline) {
+    const d = new Date(p.deadline);
+    limitInfo.push(`期限: ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}まで`);
+  }
+  if (p.maxVoters > 0) {
+    limitInfo.push(`上限: ${uniqueVoters.size}/${p.maxVoters}人`);
+  }
+
+  const optsHtml = p.options.map((o, idx) => {
+    const voters = o.voters || [];
+    const pct = totalVotes > 0 ? Math.round((voters.length / totalVotes) * 100) : 0;
+    const isMine = voters.includes(me);
+    return `
+      <div onclick="${isClosed ? "" : `votePollOption('${p.id}', ${idx})`}" style="cursor:${isClosed ? "default" : "pointer"}; position:relative; border:1px solid ${isMine ? "var(--accent, #4caf50)" : "rgba(128,128,128,0.3)"}; border-radius:8px; padding:8px 10px; margin-bottom:6px; overflow:hidden; background:rgba(128,128,128,0.06);">
+        <div style="position:absolute; top:0; left:0; bottom:0; width:${pct}%; background:${isMine ? "rgba(76, 175, 80, 0.25)" : "rgba(128, 128, 128, 0.18)"}; transition:width 0.25s; pointer-events:none;"></div>
+        <div style="position:relative; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-weight:${isMine ? "bold" : "normal"};">${isMine ? "✔ " : ""}${escapeHtml(o.text)}</span>
+          <span style="font-size:0.82rem; white-space:nowrap;"><strong>${voters.length}票</strong> (${pct}%)</span>
+        </div>
+        ${!p.isAnon && voters.length > 0 ? `<div class="note-small" style="position:relative; margin:3px 0 0; font-size:0.72rem;">投票: ${voters.map(v => escapeHtml(v)).join(", ")}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+
+  return `
+    <div class="wish-item" style="margin-bottom:10px; padding:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
+        <div>
+          <div style="margin-bottom:4px;">${badges}</div>
+          <strong style="font-size:0.96rem;">${escapeHtml(p.title)}</strong>
+          <div class="note-small" style="margin-top:2px;">作成: ${escapeHtml(p.author)} (${escapeHtml(p.date)}) ・ 合計 ${totalVotes}票 ${limitInfo.length ? `（${limitInfo.join(" / ")}）` : ""}</div>
+        </div>
+        ${canManage ? `
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="btn-sub" onclick="toggleClosePoll('${p.id}')">${isClosed ? "再開" : "締切"}</button>
+            <button type="button" class="btn-del" onclick="deletePoll('${p.id}')">削除</button>
+          </div>
+        ` : ""}
+      </div>
+      ${optsHtml}
+    </div>
+  `;
+}
+
+function renderPollsPage() {
+  const officialBox = document.getElementById("officialPollListBox");
+  const userBox = document.getElementById("userPollListBox");
+  if (!officialBox || !userBox) return;
+
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const list = getPollsList();
+  const officials = list.filter(p => p.isOfficial);
+  const users = list.filter(p => !p.isOfficial);
+
+  officialBox.innerHTML = officials.length === 0
+    ? `<p class="note-small">現在、運営からのアンケートはありません。</p>`
+    : officials.map(p => buildPollCardHtml(p, me)).join("");
+
+  userBox.innerHTML = users.length === 0
+    ? `<p class="note-small">現在、メンバー作成のアンケートはありません。上の「＋ 新規作成」から作れます！</p>`
+    : users.map(p => buildPollCardHtml(p, me)).join("");
+}
+
+function renderAdminPollsList() {
+  const wrap = document.getElementById("adminOfficialPollsList");
+  if (!wrap) return;
+  const officials = getPollsList().filter(p => p.isOfficial);
+  wrap.innerHTML = officials.length === 0
+    ? `<p class="note-small">作成済みの公式アンケートはありません。</p>`
+    : officials.map(p => {
+      const closed = isPollExpiredOrFull(p);
+      return `
+        <div class="wish-item" style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+          <div>
+            <span class="tag">${closed ? "締切済み" : "受付中"}</span>
+            <strong style="margin-left:6px;">${escapeHtml(p.title)}</strong>
+          </div>
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="btn-sub" onclick="toggleClosePoll('${p.id}')">${closed ? "再開" : "締切"}</button>
+            <button type="button" class="btn-del" onclick="deletePoll('${p.id}')">削除</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+}
+
+function updatePollBadge() {
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const list = getPollsList();
+  const hasUnvoted = list.some(p => !isPollExpiredOrFull(p) && !p.options.some(o => (o.voters || []).includes(me)));
+  document.getElementById("badgePoll")?.classList.toggle("show", hasUnvoted);
+  document.getElementById("homeBadgePoll")?.classList.toggle("show", hasUnvoted);
+}
+
+function buildPollFormHtml(prefix, btnLabel, isOfficial) {
+  return `
+    <div class="form-row"><input type="text" id="${prefix}Title" placeholder="アンケートの質問文を入力" /></div>
+    <div class="form-row"><input type="text" id="${prefix}Opt-1" placeholder="選択肢 1（必須）" /></div>
+    <div class="form-row"><input type="text" id="${prefix}Opt-2" placeholder="選択肢 2（必須）" /></div>
+    <div class="form-row"><input type="text" id="${prefix}Opt-3" placeholder="選択肢 3（任意）" /></div>
+    <div class="form-row"><input type="text" id="${prefix}Opt-4" placeholder="選択肢 4（任意）" /></div>
+    <div class="form-row"><input type="text" id="${prefix}Opt-5" placeholder="選択肢 5（任意）" /></div>
+    <div style="display:flex; flex-wrap:wrap; gap:12px; margin:8px 0; font-size:0.85rem; align-items:center;">
+      <label style="cursor:pointer; display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" id="${prefix}Multi" /> 複数選択OK
+      </label>
+      <label style="cursor:pointer; display:flex; align-items:center; gap:4px;">
+        <input type="checkbox" id="${prefix}Anon" /> 匿名投票（名前を隠す）
+      </label>
+    </div>
+    <div class="form-row" style="margin-bottom:8px;">
+      <input type="datetime-local" id="${prefix}Deadline" title="自動締切日時（空欄なら無期限）" style="font-size:0.82rem;" />
+      <input type="number" id="${prefix}MaxVoters" min="1" placeholder="人数上限（空欄なら無制限）" style="max-width:170px;" />
+    </div>
+    <button type="button" class="btn-primary" onclick="createPollCommon(${isOfficial})">${btnLabel}</button>
+  `;
+}
+
+(function initPollsFeature() {
+  const container = document.querySelector(".container");
+  if (container && !document.getElementById("page-poll")) {
+    const div = document.createElement("div");
+    div.id = "page-poll";
+    div.className = "page";
+    div.innerHTML = `
+      <button class="back-btn" onclick="goPage('home')">← ホームに戻る</button>
+      <div class="card">
+        <div class="card-head">
+          <h2>運営からのアンケート</h2>
+        </div>
+        <div id="officialPollListBox"></div>
+      </div>
+
+      <div class="card" style="margin-top:12px;">
+        <div class="card-head">
+          <h2>みんなのアンケート（誰でも作成可能）</h2>
+          <button type="button" class="btn-sub" onclick="const w=document.getElementById('userPollCreateWrap');w.style.display=w.style.display==='none'?'block':'none'">＋ 新規作成</button>
+        </div>
+        <div id="userPollCreateWrap" style="display:none; padding:8px 0 12px; border-bottom:1px solid rgba(128,128,128,0.2); margin-bottom:10px;">
+          ${buildPollFormHtml("userPoll", "アンケートを公開する", false)}
+        </div>
+        <div id="userPollListBox"></div>
+      </div>
+    `;
+    container.appendChild(div);
+  }
+
+  const sideNav = document.querySelector(".sidebar-nav");
+  if (sideNav && !document.getElementById("side-poll")) {
+    const btn = document.createElement("button");
+    btn.id = "side-poll";
+    btn.innerHTML = `<span>アンケート</span><span id="badgePoll" class="nav-badge"></span>`;
+    btn.onclick = () => {
+      goPage("poll");
+      renderPollsPage();
+    };
+    sideNav.insertBefore(btn, document.getElementById("side-settings") || null);
+  }
+
+  const homeGrid = document.querySelector("#page-home .home-grid");
+  if (homeGrid && !document.getElementById("homeMenuPoll")) {
+    const item = document.createElement("div");
+    item.id = "homeMenuPoll";
+    item.className = "home-item";
+    item.innerHTML = `<span class="home-item-title">アンケート</span><span id="homeBadgePoll" class="home-badge"></span>`;
+    item.onclick = () => {
+      goPage("poll");
+      renderPollsPage();
+    };
+    homeGrid.appendChild(item);
+  }
+
+  const adminPage = document.getElementById("page-admin");
+  const adminCard = document.querySelector("#page-admin .card");
+  if (adminPage && adminCard && !document.getElementById("adminPollTitle")) {
+    const h3 = document.createElement("h3");
+    h3.dataset.acc = "1";
+    h3.innerText = "公式アンケートの作成・管理（運営枠）";
+    h3.style.cssText = "cursor:pointer;padding:12px 10px;margin:6px 0 0;background:rgba(128,128,128,0.12);border-radius:8px;display:flex;justify-content:space-between;align-items:center;";
+    const sp = document.createElement("span");
+    sp.innerText = "▼";
+    h3.appendChild(sp);
+
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:none;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
+    wrap.innerHTML = `
+      <p class="note-small" style="margin-bottom:8px;">複数選択・匿名投票・期限日時・投票人数上限を設定して公式アンケートを作成できます。</p>
+      ${buildPollFormHtml("adminPoll", "公式アンケートを公開", true)}
+      <div id="adminOfficialPollsList" style="margin-top:12px;"></div>
+    `;
+    h3.onclick = () => {
+      const isOpen = wrap.style.display === "block";
+      wrap.style.display = isOpen ? "none" : "block";
+      sp.innerText = isOpen ? "▼" : "▲";
+    };
+    adminCard.append(h3, wrap);
+    renderAdminPollsList();
+  }
+
+  renderPollsPage();
+  updatePollBadge();
+  setInterval(() => {
+    if (typeof currentPage !== "undefined" && currentPage === "poll") renderPollsPage();
+    updatePollBadge();
+  }, 4000);
+})();
