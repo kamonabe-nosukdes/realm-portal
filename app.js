@@ -1765,16 +1765,10 @@ function getRoomMeta(name) {
   return { cat: "✨ Bot作成・カスタム部屋", limit: 0, note: "" };
 }
 
-function joinDiscordRoom(gid, chId) {
+function joinDiscordRoom() {
   const sl = String.fromCharCode(47);
-  const path = chId ? `channels/${gid}/${chId}` : `channels/${gid}`;
-  const appUrl = "discord:" + sl + sl + "discord.com" + sl + path;
-  const fallbackUrl = _discordInviteUrl || (["https:", "", "discord.com", "channels", gid].join(sl));
-
-  window.location.href = appUrl;
-  setTimeout(() => {
-    if (!document.hidden) window.open(fallbackUrl, "_blank", "noopener");
-  }, 900);
+  const url = _discordInviteUrl || ["https:", "", "discord.com", "app"].join(sl);
+  window.open(url, "_blank", "noopener");
 }
 
 function renderDiscordDataToUI(gid, data) {
