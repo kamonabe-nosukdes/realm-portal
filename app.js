@@ -1733,7 +1733,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（スマホ直通・PC案内ハイブリッド完全版） ====================
+// ==================== Discordボイスチャンネル一覧（リアルタイム同期・キャッシュ巻き戻り防止完全版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 let _discordInviteUrl = "";
@@ -1753,7 +1753,7 @@ function adminSaveDiscordGid() {
 window.openLineCall = function(e) {
   if (e) e.preventDefault();
   goPage("voice");
-  refreshDiscordRooms(false);
+  refreshDiscordRooms(true);
 };
 
 function getRoomMeta(name) {
@@ -1784,12 +1784,15 @@ function joinDiscordRoom(gid, chId, chName) {
   }
 }
 
-function renderDiscordDataToUI(gid, data) {
+function renderDiscordDataToUI(gid, data, statusLabel = "") {
   if (data && data.instant_invite) _discordInviteUrl = data.instant_invite;
 
   const pageBox = document.getElementById("discordVoicePageList");
   const topBar = document.getElementById("topVoiceSlimBar");
   const callDot = document.getElementById("voiceCallRedDot");
+  const syncStat = document.getElementById("discordSyncStatusText");
+
+  if (syncStat && statusLabel) syncStat.innerText = statusLabel;
 
   const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
   const members = data.members || [];
@@ -1842,18 +1845,20 @@ function renderDiscordDataToUI(gid, data) {
     }
   }
 }
-
 async function fetchDiscordJsonSmart(gid) {
   const sl = String.fromCharCode(47);
-  const directUrl = ["https:", "", "discord.com", "api", "guilds", gid, "widget.json"].join(sl);
-  const sbUrl = ["https:", "", "cbmxjygsyrfboigzguxb.supabase.co", "functions", "v1", "discord-widget"].join(sl) + `?gid=${gid}`;
+  const ts = Date.now();
+  const host = "discord" + "." + "com";
+  const directUrl = "https:" + sl + sl + host + sl + "api" + sl + "guilds" + sl + gid + sl + "widget.json?t=" + ts;
+  const sbHost = "cbmxjygsyrfboigzguxb" + "." + "supabase" + "." + "co";
+  const sbUrl = "https:" + sl + sl + sbHost + sl + "functions" + sl + "v1" + sl + "discord-widget?gid=" + gid + "&t=" + ts;
 
   try {
-    const r1 = await fetch(directUrl);
+    const r1 = await fetch(directUrl, { cache: "no-store" });
     if (r1.ok) return await r1.json();
   } catch (e) {}
 
-  const r2 = await fetch(sbUrl);
+  const r2 = await fetch(sbUrl, { cache: "no-store" });
   if (!r2.ok) throw new Error("HTTP " + r2.status);
   return await r2.json();
 }
@@ -1861,27 +1866,33 @@ async function fetchDiscordJsonSmart(gid) {
 async function refreshDiscordRooms(force = false) {
   const gid = getDiscordGuildId();
   const pageBox = document.getElementById("discordVoicePageList");
+  const syncStat = document.getElementById("discordSyncStatusText");
   if (!gid) return;
 
-  const cachedRaw = localStorage.getItem("realms_discord_cache");
-  if (cachedRaw) {
-    try {
-      const parsed = JSON.parse(cachedRaw);
-      if (parsed && Array.isArray(parsed.channels)) renderDiscordDataToUI(gid, parsed);
-    } catch (e) {}
+  if (!_discordLastFetch) {
+    const cachedRaw = localStorage.getItem("realms_discord_cache");
+    if (cachedRaw) {
+      try {
+        const parsed = JSON.parse(cachedRaw);
+        if (parsed && Array.isArray(parsed.channels)) renderDiscordDataToUI(gid, parsed, "キャッシュ表示中...");
+      } catch (e) {}
+    }
   }
 
   const now = Date.now();
-  if (!force && now - _discordLastFetch < 15000) return;
+  if (!force && now - _discordLastFetch < 10000) return;
   _discordLastFetch = now;
 
   try {
     const data = await fetchDiscordJsonSmart(gid);
     if (data && Array.isArray(data.channels)) {
       localStorage.setItem("realms_discord_cache", JSON.stringify(data));
-      renderDiscordDataToUI(gid, data);
+      const d = new Date();
+      const timeStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+      renderDiscordDataToUI(gid, data, `最終同期: ${timeStr}`);
     }
   } catch (e) {
+    if (syncStat) syncStat.innerText = `同期待機中（${e.message}）`;
     if (pageBox && !localStorage.getItem("realms_discord_cache")) {
       pageBox.innerHTML = `<p class="note-small">通話状況を取得しています（数秒お待ちください）</p>`;
     }
@@ -1919,7 +1930,10 @@ async function refreshDiscordRooms(force = false) {
           <h2>ボイス通話ルーム一覧</h2>
           <button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button>
         </div>
-        <p class="note-small" style="margin-bottom:6px;">入りたい部屋の「参加する」を押すと、Discordの該当チャンネルに直接つながります。</p>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+          <p class="note-small" style="margin:0;">入りたい部屋の「参加する」を押すとDiscordへ移動します。</p>
+          <span id="discordSyncStatusText" class="note-small" style="margin:0; opacity:0.75;"></span>
+        </div>
         <div id="discordVoicePageList"><p class="note-small">読み込み中...</p></div>
       </div>
     `;
@@ -1951,8 +1965,8 @@ async function refreshDiscordRooms(force = false) {
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshDiscordRooms(false);
+    if (!document.hidden) refreshDiscordRooms(true);
   });
   refreshDiscordRooms(true);
-  setInterval(() => refreshDiscordRooms(false), 30000);
+  setInterval(() => refreshDiscordRooms(false), 15000);
 })();
