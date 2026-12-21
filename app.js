@@ -1733,7 +1733,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（404解消・高速リアルタイム同期完全版） ====================
+// ==================== Discordボイスチャンネル一覧（通信復旧・安定動作版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 let _discordInviteUrl = "";
@@ -1767,22 +1767,21 @@ function getRoomMeta(name) {
 
 function joinDiscordRoom(gid, chId, chName) {
   const sl = String.fromCharCode(47);
-  const path = chId ? `channels/${gid}/${chId}` : `channels/${gid}`;
-  const appUrl = "discord:" + sl + sl + "discord.com" + sl + path;
-  const webUrl = ["https:", "", "discord.com", path].join(sl);
   const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const inviteFallback = _discordInviteUrl || ("https:" + sl + sl + "discord.com" + sl + "channels" + sl + gid);
 
   if (chName && typeof showToast === "function") {
-    showToast(`「${chName}」を開きます...`);
+    showToast(`Discordを開きます →「${chName}」へ入室してください`);
   }
 
-  if (isMobile) {
+  if (isMobile && chId) {
+    const appUrl = "discord:" + sl + sl + "discord.com" + sl + "channels" + sl + gid + sl + chId;
     window.location.href = appUrl;
     setTimeout(() => {
-      if (!document.hidden) window.open(webUrl, "_blank", "noopener");
-    }, 1000);
+      if (!document.hidden) window.open(inviteFallback, "_blank", "noopener");
+    }, 900);
   } else {
-    window.open(webUrl, "_blank", "noopener");
+    window.open(inviteFallback, "_blank", "noopener");
   }
 }
 
@@ -1850,8 +1849,8 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
 async function fetchDiscordJsonSmart(gid) {
   const sl = String.fromCharCode(47);
   const cleanGid = String(gid || "").trim();
-  const sbUrl = ["https:", "", "cbmxjygsyrfboigzguxb.supabase.co", "functions", "v1", "discord-widget"].join(sl) + "?gid=" + cleanGid;
-  const directUrl = ["https:", "", "discord.com", "api", "guilds", cleanGid, "widget.json"].join(sl);
+  const sbUrl = "https:" + sl + sl + "cbmxjygsyrfboigzguxb" + "." + "supabase" + "." + "co" + sl + "functions" + sl + "v1" + sl + "discord-widget?gid=" + cleanGid;
+  const directUrl = "https:" + sl + sl + "discord" + "." + "com" + sl + "api" + sl + "guilds" + sl + cleanGid + sl + "widget.json";
 
   try {
     const r1 = await fetch(sbUrl);
@@ -1931,7 +1930,7 @@ async function refreshDiscordRooms(force = false) {
           <button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-          <p class="note-small" style="margin:0;">入りたい部屋の「参加する」を押すとDiscordへ移動します。</p>
+          <p class="note-small" style="margin:0;">※ボタンを押すとDiscordが開きます。一覧から希望の部屋を選んで入室してください。</p>
           <span id="discordSyncStatusText" class="note-small" style="margin:0; opacity:0.75;"></span>
         </div>
         <div id="discordVoicePageList"><p class="note-small">読み込み中...</p></div>
@@ -1970,3 +1969,4 @@ async function refreshDiscordRooms(force = false) {
   refreshDiscordRooms(true);
   setInterval(() => refreshDiscordRooms(false), 6000);
 })();
+
