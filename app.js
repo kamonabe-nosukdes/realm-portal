@@ -1849,18 +1849,19 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
 }
 async function fetchDiscordJsonSmart(gid) {
   const sl = String.fromCharCode(47);
-  const ts = Date.now();
-  const host = "discord" + "." + "com";
-  const directUrl = "https:" + sl + sl + host + sl + "api" + sl + "guilds" + sl + gid + sl + "widget.json?t=" + ts;
   const sbHost = "cbmxjygsyrfboigzguxb" + "." + "supabase" + "." + "co";
-  const sbUrl = "https:" + sl + sl + sbHost + sl + "functions" + sl + "v1" + sl + "discord-widget?gid=" + gid + "&t=" + ts;
+  const sbUrl = "https:" + sl + sl + sbHost + sl + "functions" + sl + "v1" + sl + "discord-widget?gid=" + gid;
+  const host = "discord" + "." + "com";
+  const directUrl = "https:" + sl + sl + host + sl + "api" + sl + "guilds" + sl + gid + sl + "widget.json";
 
+  // 1. Supabase中継を最優先（レートリミット回避で安定高速）
   try {
-    const r1 = await fetch(directUrl, { cache: "no-store" });
+    const r1 = await fetch(sbUrl);
     if (r1.ok) return await r1.json();
   } catch (e) {}
 
-  const r2 = await fetch(sbUrl, { cache: "no-store" });
+  // 2. 予備として直接取得
+  const r2 = await fetch(directUrl);
   if (!r2.ok) throw new Error("HTTP " + r2.status);
   return await r2.json();
 }
@@ -1876,13 +1877,13 @@ async function refreshDiscordRooms(force = false) {
     if (cachedRaw) {
       try {
         const parsed = JSON.parse(cachedRaw);
-        if (parsed && Array.isArray(parsed.channels)) renderDiscordDataToUI(gid, parsed, "キャッシュ表示中...");
+        if (parsed && Array.isArray(parsed.channels)) renderDiscordDataToUI(gid, parsed, "読み込み中...");
       } catch (e) {}
     }
   }
 
   const now = Date.now();
-  if (!force && now - _discordLastFetch < 10000) return;
+  if (!force && now - _discordLastFetch < 5000) return;
   _discordLastFetch = now;
 
   try {
@@ -1894,7 +1895,7 @@ async function refreshDiscordRooms(force = false) {
       renderDiscordDataToUI(gid, data, `最終同期: ${timeStr}`);
     }
   } catch (e) {
-    if (syncStat) syncStat.innerText = `同期待機中（${e.message}）`;
+    if (syncStat) syncStat.innerText = `再接続中...`;
     if (pageBox && !localStorage.getItem("realms_discord_cache")) {
       pageBox.innerHTML = `<p class="note-small">通話状況を取得しています（数秒お待ちください）</p>`;
     }
@@ -1970,5 +1971,6 @@ async function refreshDiscordRooms(force = false) {
     if (!document.hidden) refreshDiscordRooms(true);
   });
   refreshDiscordRooms(true);
-  setInterval(() => refreshDiscordRooms(false), 15000);
+  setInterval(() => refreshDiscordRooms(false), 6000);
 })();
+
