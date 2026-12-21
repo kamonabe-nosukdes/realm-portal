@@ -1733,7 +1733,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（クラウド共有キャッシュ ＋ 429完全回避版） ====================
+// ==================== Discordボイスチャンネル一覧（アプリ直通リンク・クラウド共有キャッシュ版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 
@@ -1764,13 +1764,22 @@ function getRoomMeta(name) {
   return { cat: "✨ Bot作成・カスタム部屋", limit: 0, note: "" };
 }
 
+function joinDiscordRoom(gid, chId) {
+  const sl = String.fromCharCode(47);
+  const path = chId ? `channels/${gid}/${chId}` : `channels/${gid}`;
+  const appUrl = "discord:" + sl + sl + "-" + sl + path;
+  const webUrl = ["https:", "", "discord.com", path].join(sl);
+  window.location.href = appUrl;
+  setTimeout(() => {
+    if (!document.hidden) window.open(webUrl, "_blank", "noopener");
+  }, 800);
+}
+
 function renderDiscordDataToUI(gid, data) {
   const pageBox = document.getElementById("discordVoicePageList");
   const topBar = document.getElementById("topVoiceSlimBar");
   const callDot = document.getElementById("voiceCallRedDot");
 
-  const sl = String.fromCharCode(47);
-  const domain = ["https:", "", "discord.com"].join(sl);
   const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
   const members = data.members || [];
   const talking = members.filter(m => m.channel_id);
@@ -1804,7 +1813,6 @@ function renderDiscordDataToUI(gid, data) {
         ${items.map(({ ch, meta }) => {
           const inRoom = members.filter(m => m.channel_id === ch.id);
           const isFull = meta.limit > 0 && inRoom.length >= meta.limit;
-          const joinUrl = `${domain}/channels/${gid}/${ch.id}`;
           const countTxt = meta.limit > 0 ? `${inRoom.length}/${meta.limit}人` : `${inRoom.length}人`;
           const userBadges = inRoom.length
             ? inRoom.map(m => `<span class="tag" style="margin-right:4px;">${escapeHtml(m.username)}</span>`).join("")
@@ -1815,7 +1823,7 @@ function renderDiscordDataToUI(gid, data) {
                 <div style="font-weight:bold; margin-bottom:4px;">🔊 ${escapeHtml(ch.name)} <span class="note-small" style="margin-left:4px;">(${countTxt}${isFull ? "・満員" : ""})</span></div>
                 <div>${userBadges}</div>
               </div>
-              <a href="${joinUrl}" target="_blank" rel="noopener" class="${isFull ? "btn-sub" : "btn-primary"}" style="text-decoration:none; white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</a>
+              <button type="button" onclick="joinDiscordRoom('${gid}','${ch.id}')" class="${isFull ? "btn-sub" : "btn-primary"}" style="white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</button>
             </div>
           `;
         }).join("")}
@@ -1911,6 +1919,7 @@ async function refreshDiscordRooms(force = false) {
   const adminCard = document.querySelector("#page-admin .card");
   if (adminPage && adminCard && !document.getElementById("adminDiscordGid")) {
     const h3 = document.createElement("h3");
+    h3.dataset.acc = "1";
     h3.innerText = "ボイス通話連携（DiscordサーバーID設定）";
     h3.style.cssText = "cursor:pointer;padding:12px 10px;margin:6px 0 0;background:rgba(128,128,128,0.12);border-radius:8px;display:flex;justify-content:space-between;align-items:center;";
     const sp = document.createElement("span");
