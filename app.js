@@ -1498,7 +1498,7 @@ function refreshAllUI() {
 
 refreshAllUI();
 
-// ==================== 時計ドロワー・タイマー・ストップウォッチ（統合版） ====================
+// ==================== 時計ドロワー・タイマー・ストップウォッチ ====================
 let portalTmSec = 15 * 60;
 let portalTmBase = 15 * 60;
 let portalTmRun = false;
@@ -1563,10 +1563,7 @@ function applyCustomTimer() {
   const validM = isNaN(m) || m < 0 ? 0 : m;
   const validS = isNaN(s) || s < 0 ? 0 : s;
   const total = validM * 60 + validS;
-  if (total <= 0) {
-    showToast("1秒以上を入力してください");
-    return;
-  }
+  if (total <= 0) { showToast("1秒以上を入力してください"); return; }
   portalTmRun = false;
   portalTmBase = total;
   portalTmSec = total;
@@ -1581,43 +1578,23 @@ function clockStartTimer() {
   }
 }
 function clockPauseTimer() { portalTmRun = false; }
-function clockResetTimer() {
-  portalTmRun = false;
-  portalTmSec = portalTmBase;
-  renderClockTimers();
-}
+function clockResetTimer() { portalTmRun = false; portalTmSec = portalTmBase; renderClockTimers(); }
 
-function clockStartSw() {
-  if (!portalSwRun) {
-    portalSwRun = true;
-    portalSwLast = Date.now();
-  }
-}
+function clockStartSw() { if (!portalSwRun) { portalSwRun = true; portalSwLast = Date.now(); } }
 function clockPauseSw() { portalSwRun = false; }
-function clockResetSw() {
-  portalSwRun = false;
-  portalSwMs = 0;
-  renderClockTimers();
-}
+function clockResetSw() { portalSwRun = false; portalSwMs = 0; renderClockTimers(); }
 
 setInterval(() => {
   const now = Date.now();
   let dirty = false;
-  if (portalSwRun) {
-    portalSwMs += now - portalSwLast;
-    portalSwLast = now;
-    dirty = true;
-  }
+  if (portalSwRun) { portalSwMs += now - portalSwLast; portalSwLast = now; dirty = true; }
   if (portalTmRun) {
     const diff = Math.floor((now - portalTmLast) / 1000);
     if (diff >= 1) {
       portalTmLast += diff * 1000;
       portalTmSec = Math.max(0, portalTmSec - diff);
       dirty = true;
-      if (portalTmSec === 0) {
-        portalTmRun = false;
-        showToast("タイマーが終了しました！");
-      }
+      if (portalTmSec === 0) { portalTmRun = false; showToast("タイマーが終了しました！"); }
     }
   }
   if (dirty) renderClockTimers();
@@ -1625,7 +1602,7 @@ setInterval(() => {
 
 renderClockTimers();
 
-// ==================== サウンド機能（タイマー終了アラーム専用） ====================
+// ==================== サウンド・チャット削除・管理者リセット ====================
 let soundEnabled = localStorage.getItem("realms_sound") !== "off";
 
 function playTone(freq, durationSec, delaySec = 0, vol = 0.14, type = "triangle") {
@@ -1636,14 +1613,12 @@ function playTone(freq, durationSec, delaySec = 0, vol = 0.14, type = "triangle"
     if (!window._portalAudioCtx) window._portalAudioCtx = new AudioCtx();
     const ctx = window._portalAudioCtx;
     if (ctx.state === "suspended") ctx.resume();
-
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
     osc.frequency.setValueAtTime(freq, ctx.currentTime + delaySec);
     gain.gain.setValueAtTime(vol, ctx.currentTime + delaySec);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delaySec + durationSec);
-
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(ctx.currentTime + delaySec);
@@ -1651,40 +1626,19 @@ function playTone(freq, durationSec, delaySec = 0, vol = 0.14, type = "triangle"
   } catch (e) {}
 }
 
-// タイマー終了アラーム（ピピピッ・ピピピッ♪）
 function playTimerAlarm() {
   [0, 0.14, 0.28, 0.55, 0.69, 0.83].forEach((delay, idx) => {
-    const freq = idx % 3 === 2 ? 1046.5 : 880;
-    playTone(freq, 0.11, delay, 0.15, "triangle");
+    playTone(idx % 3 === 2 ? 1046.5 : 880, 0.11, delay, 0.15, "triangle");
   });
 }
 
-// スマホの音声ロック解除（スタート押下時に無音で準備だけ行う）
-const _origClockStart = window.clockStartTimer;
-if (typeof _origClockStart === "function") {
-  window.clockStartTimer = function() {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx && !window._portalAudioCtx) window._portalAudioCtx = new AudioCtx();
-      if (window._portalAudioCtx?.state === "suspended") window._portalAudioCtx.resume();
-    } catch (e) {}
-    _origClockStart();
-  };
-}
-
-// タイマー0秒到達時にアラームを鳴らす監視
 setInterval(() => {
   if (typeof portalTmSec !== "undefined") {
-    if (portalTmSec === 0 && !window._alarmFired) {
-      window._alarmFired = true;
-      playTimerAlarm();
-    } else if (portalTmSec > 0) {
-      window._alarmFired = false;
-    }
+    if (portalTmSec === 0 && !window._alarmFired) { window._alarmFired = true; playTimerAlarm(); }
+    else if (portalTmSec > 0) { window._alarmFired = false; }
   }
 }, 200);
 
-// 個人設定画面に「サウンド ON / OFF」ボタンを自動追加
 function toggleSoundSetting() {
   soundEnabled = !soundEnabled;
   localStorage.setItem("realms_sound", soundEnabled ? "on" : "off");
@@ -1704,188 +1658,20 @@ function updateSoundSettingBtn() {
   h3.innerText = "タイマー通知音設定";
   const row = document.createElement("div");
   row.className = "form-row";
-  row.innerHTML = `
-    <button type="button" id="btnToggleSound" class="btn-sub" onclick="toggleSoundSetting()"></button>
-    <button type="button" class="btn-sub" onclick="playTimerAlarm()">アラーム試し聴き</button>
-  `;
-  settingsCard.appendChild(h3);
-  settingsCard.appendChild(row);
+  row.innerHTML = `<button type="button" id="btnToggleSound" class="btn-sub" onclick="toggleSoundSetting()"></button><button type="button" class="btn-sub" onclick="playTimerAlarm()">アラーム試し聴き</button>`;
+  settingsCard.append(h3, row);
   updateSoundSettingBtn();
 })();
-// ==================== LINE通話URL 全員共有保証 ====================
-function openLineCall(e) {
-  if (e) e.preventDefault();
-  const sharedUrl = localStorage.getItem("realms_line_url") || "";
-  if (!sharedUrl) {
-    alert("LINEミーティングURLがまだ設定されていません。運営管理から登録してください。");
-    return;
-  }
-  window.open(sharedUrl, "_blank", "noopener");
-}
 
-function adminSaveLineUrl() {
-  const inp = document.getElementById("adminLineUrl");
-  const url = inp ? inp.value.trim() : "";
-  localStorage.setItem("realms_line_url", url);
-  if (typeof lineUrl !== "undefined") lineUrl = url;
-  showToast("LINEミーティングURLを全員に共有保存しました");
-}
-// ==================== LINE通話URL Supabase直接同期（100%確実版） ====================
-const _LINE_SB_URL = "https://" + "cbmxjygsyrfboigzguxb" + ".supabase.co/rest/v1/portal_store";
-const _LINE_SB_KEY = "sb_publishable_B5N9DYTloAP1U4-6nDJENg_kvklNrfc";
-
-// 運営管理で「保存」を押したとき：Supabaseに直接上書き保存
-async function adminSaveLineUrl() {
-  const inp = document.getElementById("adminLineUrl");
-  const url = inp ? inp.value.trim() : "";
-  localStorage.setItem("realms_line_url", url);
-
-  try {
-    // 既存レコードを一度消してから確実に新規登録する（UPSERT競合回避）
-    await fetch(`${_LINE_SB_URL}?key=eq.realms_line_url`, {
-      method: "DELETE",
-      headers: {
-        "apikey": _LINE_SB_KEY,
-        "Authorization": `Bearer ${_LINE_SB_KEY}`
-      }
-    });
-    const res = await fetch(_LINE_SB_URL, {
-      method: "POST",
-      headers: {
-        "apikey": _LINE_SB_KEY,
-        "Authorization": `Bearer ${_LINE_SB_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        key: "realms_line_url",
-        data: { url: url },
-        updated_at: new Date().toISOString()
-      })
-    });
-    if (res.ok) {
-      showToast("LINEミーティングURLを全員に共有保存しました！");
-    } else {
-      alert("保存エラー: " + res.status);
-    }
-  } catch (e) {
-    alert("通信エラーが発生しました");
-  }
-}
-
-// 電話アイコンを押したとき：Supabaseから直接最新URLを取得して開く
-async function openLineCall(e) {
-  if (e) e.preventDefault();
-  try {
-    const res = await fetch(`${_LINE_SB_URL}?key=eq.realms_line_url&select=data`, {
-      headers: {
-        "apikey": _LINE_SB_KEY,
-        "Authorization": `Bearer ${_LINE_SB_KEY}`
-      }
-    });
-    const rows = await res.json();
-    const sharedUrl = rows?.[0]?.data?.url || localStorage.getItem("realms_line_url") || "";
-    if (!sharedUrl) {
-      alert("LINEミーティングURLがまだ設定されていません。運営管理から登録してください。");
-      return;
-    }
-    window.open(sharedUrl, "_blank", "noopener");
-  } catch (err) {
-    const fallback = localStorage.getItem("realms_line_url") || "";
-    if (fallback) window.open(fallback, "_blank", "noopener");
-    else alert("通話URLの取得に失敗しました");
-  }
-}
-// ==================== チャット自分の投稿削除機能 ====================
-(function enableOwnChatDelete() {
-  const _origRenderChats = window.renderChats;
-  if (typeof _origRenderChats !== "function") return;
-
-  function getCurrentMyName() {
-    if (typeof currentUser !== "undefined" && currentUser) return String(currentUser);
-    return localStorage.getItem("realms_my_name") || localStorage.getItem("realms_user_name") || "";
-  }
-
-  window.deleteOwnChat = function(msgId) {
-    if (!confirm("このメッセージを削除しますか？")) return;
-    const myName = getCurrentMyName();
-    const raw = localStorage.getItem("realms_chats");
-    let list = [];
-    try {
-      list = JSON.parse(raw || "[]");
-    } catch (_) {
-      list = [];
-    }
-    if (!Array.isArray(list)) return;
-
-    const target = list.find(m => String(m?.id ?? m?.ts ?? "") === String(msgId));
-    if (!target) {
-      if (typeof showToast === "function") showToast("メッセージが見つかりませんでした");
-      return;
-    }
-    if (myName && target.sender && target.sender !== myName && target.author !== myName && target.name !== myName) {
-      alert("自分が投稿したメッセージのみ削除できます。");
-      return;
-    }
-
-    const nextList = list.filter(m => String(m?.id ?? m?.ts ?? "") !== String(msgId));
-    localStorage.setItem("realms_chats", JSON.stringify(nextList));
-    if (typeof chats !== "undefined") chats = nextList;
-
-    window.renderChats();
-    if (typeof showToast === "function") showToast("メッセージを削除しました");
-  };
-
-  window.renderChats = function(...args) {
-    _origRenderChats.apply(this, args);
-    const myName = getCurrentMyName();
-    const raw = localStorage.getItem("realms_chats");
-    let list = [];
-    try {
-      list = JSON.parse(raw || "[]");
-    } catch (_) {
-      return;
-    }
-    if (!Array.isArray(list)) return;
-
-    const container =
-      document.getElementById("chatList") ||
-      document.getElementById("chatMessages") ||
-      document.querySelector("#page-chat .chat-list, #page-chat .messages, #page-chat");
-    if (!container) return;
-
-    // 既存の削除ボタンを重複追加しないようリセット
-    container.querySelectorAll(".btn-del-own-chat").forEach(el => el.remove());
-
-    const items = container.querySelectorAll("[data-chat-id], .chat-msg, .chat-item, .message");
-    if (items.length > 0) {
-      items.forEach((el, idx) => {
-        const msg = list[idx] || list.find(m => String(m?.id) === el.getAttribute("data-chat-id"));
-        const sender = msg?.sender || msg?.author || msg?.name || "";
-        if (!msg || (myName && sender && sender !== myName)) return;
-        const msgId = msg.id ?? msg.ts ?? idx;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn-sub btn-del-own-chat";
-        btn.style.cssText = "margin-left:6px;padding:2px 6px;font-size:11px;";
-        btn.innerText = "削除";
-        btn.onclick = () => window.deleteOwnChat(msgId);
-        el.appendChild(btn);
-      });
-    }
-  };
-})();
-// ==================== 管理者権限（鯖主判定）リセット機能 ====================
 function resetAdminAuth() {
   if (!confirm("管理者権限（鯖主判定）を解除して一般画面に戻りますか？")) return;
   localStorage.removeItem("realms_is_admin");
-  if (typeof isAdminDevice !== "undefined") isAdminDevice = false;
-  if (typeof adminUnlocked !== "undefined") adminUnlocked = false;
-  if (typeof showToast === "function") showToast("管理者権限をリセットしました");
-  if (typeof goPage === "function") goPage("home");
+  isAdminDevice = false;
+  showToast("管理者権限をリセットしました");
+  goPage("home");
 }
 
 (function injectAdminResetButtons() {
-  // 1. 運営管理ページのカード内一番下に追加
   const adminCard = document.querySelector("#page-admin .card");
   if (adminCard && !document.getElementById("btnResetAdminInAdmin")) {
     const h3 = document.createElement("h3");
@@ -1893,11 +1679,8 @@ function resetAdminAuth() {
     const row = document.createElement("div");
     row.className = "form-row";
     row.innerHTML = `<button type="button" id="btnResetAdminInAdmin" class="btn-sub" onclick="resetAdminAuth()">鯖主判定をリセットして一般画面に戻る</button>`;
-    adminCard.appendChild(h3);
-    adminCard.appendChild(row);
+    adminCard.append(h3, row);
   }
-
-  // 2. 個人設定ページの一番下にも追加
   const settingsCard = document.querySelector("#page-settings .card");
   if (settingsCard && !document.getElementById("btnResetAdminInSettings")) {
     const h3 = document.createElement("h3");
@@ -1905,12 +1688,11 @@ function resetAdminAuth() {
     const row = document.createElement("div");
     row.className = "form-row";
     row.innerHTML = `<button type="button" id="btnResetAdminInSettings" class="btn-sub" onclick="resetAdminAuth()">鯖主判定を解除する</button>`;
-    settingsCard.appendChild(h3);
-    settingsCard.appendChild(row);
+    settingsCard.append(h3, row);
   }
 })();
 
-// ==================== 管理者のおすすめBGM（複数登録・コンパクトモニター・再生位置維持版） ====================
+// ==================== 管理者のおすすめBGM ＆ 個人BGM ====================
 const _BGM_SB_URL = "https://" + "cbmxjygsyrfboigzguxb" + ".supabase.co/rest/v1/portal_store";
 const _BGM_SB_KEY = "sb_publishable_B5N9DYTloAP1U4-6nDJENg_kvklNrfc";
 let _selectedAdminBgmIdx = 0;
@@ -1922,17 +1704,10 @@ function parseYouTubeEmbedUrl(rawUrl) {
     const sl = String.fromCharCode(47);
     const listMatch = urlStr.match(/[?&]list=([a-zA-Z0-9_-]+)/);
     const vidMatch = urlStr.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-    const host = "www" + "." + "youtube" + "." + "com";
-    const embedBase = "https:" + sl + sl + host + sl + "embed" + sl;
+    const embedBase = "https:" + sl + sl + "https://youtube.com" + sl + "embed" + sl;
     const validList = listMatch && !listMatch[1].startsWith("RD") ? listMatch[1] : "";
-
-    if (vidMatch && vidMatch[1]) {
-      const listParam = validList ? `?list=${validList}` : "";
-      return `${embedBase}${vidMatch[1]}${listParam}`;
-    }
-    if (validList) {
-      return `${embedBase}videoseries?list=${validList}`;
-    }
+    if (vidMatch && vidMatch[1]) return `${embedBase}${vidMatch[1]}${validList ? `?list=${validList}` : ""}`;
+    if (validList) return `${embedBase}videoseries?list=${validList}`;
   } catch (e) {}
   return "";
 }
@@ -1955,27 +1730,11 @@ async function saveSharedBgmListToCloud(list) {
     });
     const res = await fetch(_BGM_SB_URL, {
       method: "POST",
-      headers: {
-        "apikey": _BGM_SB_KEY,
-        "Authorization": `Bearer ${_BGM_SB_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        key: "realms_shared_bgm",
-        data: list,
-        updated_at: new Date().toISOString()
-      })
+      headers: { "apikey": _BGM_SB_KEY, "Authorization": `Bearer ${_BGM_SB_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "realms_shared_bgm", data: list, updated_at: new Date().toISOString() })
     });
-    if (res.ok) {
-      showToast("おすすめBGMリストを全員に共有保存しました！");
-      renderAdminBgmList();
-      renderBgmPlayers(true);
-    } else {
-      alert("保存エラー: " + res.status);
-    }
-  } catch (e) {
-    alert("通信エラーが発生しました");
-  }
+    if (res.ok) { showToast("おすすめBGMリストを共有保存しました！"); renderAdminBgmList(); renderBgmPlayers(true); }
+  } catch (e) {}
 }
 
 async function adminAddSharedBgm() {
@@ -1983,10 +1742,7 @@ async function adminAddSharedBgm() {
   const titleInp = document.getElementById("adminBgmTitle");
   const url = inp ? inp.value.trim() : "";
   const title = titleInp ? titleInp.value.trim() : "";
-  if (!url || !parseYouTubeEmbedUrl(url)) {
-    alert("有効なYouTubeのURLを入力してください");
-    return;
-  }
+  if (!url || !parseYouTubeEmbedUrl(url)) { alert("有効なYouTubeのURLを入力してください"); return; }
   const list = getSharedBgmList();
   list.push({ title: title || `おすすめBGM #${list.length + 1}`, url });
   if (inp) inp.value = "";
@@ -2008,42 +1764,25 @@ function renderAdminBgmList() {
   const list = getSharedBgmList();
   wrap.innerHTML = list.length === 0
     ? `<p class="note-small">登録されているおすすめBGMはありません。</p>`
-    : list.map((item, idx) => `
-      <div class="wish-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-        <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          <strong>${escapeHtml(item.title)}</strong>
-          <div class="note-small" style="margin:0;">${escapeHtml(item.url)}</div>
-        </div>
-        <button type="button" class="btn-del" onclick="adminDeleteSharedBgm(${idx})">削除</button>
-      </div>
-    `).join("");
+    : list.map((item, idx) => `<div class="wish-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>${escapeHtml(item.title)}</strong><div class="note-small" style="margin:0;">${escapeHtml(item.url)}</div></div><button type="button" class="btn-del" onclick="adminDeleteSharedBgm(${idx})">削除</button></div>`).join("");
 }
 
-function selectAdminBgm(idx) {
-  _selectedAdminBgmIdx = idx;
-  renderBgmPlayers(true);
-}
+function selectAdminBgm(idx) { _selectedAdminBgmIdx = idx; renderBgmPlayers(true); }
 
 async function fetchSharedBgm(forceReload = false) {
   try {
-    const res = await fetch(`${_BGM_SB_URL}?key=eq.realms_shared_bgm&select=data`, {
-      headers: { "apikey": _BGM_SB_KEY, "Authorization": `Bearer ${_BGM_SB_KEY}` }
-    });
+    const res = await fetch(`${_BGM_SB_URL}?key=eq.realms_shared_bgm&select=data`, { headers: { "apikey": _BGM_SB_KEY, "Authorization": `Bearer ${_BGM_SB_KEY}` } });
     const rows = await res.json();
-    if (rows && rows[0] && rows[0].data) {
-      localStorage.setItem("realms_shared_bgm", JSON.stringify(rows[0].data));
-    }
+    if (rows && rows[0] && rows[0].data) localStorage.setItem("realms_shared_bgm", JSON.stringify(rows[0].data));
   } catch (e) {}
   renderAdminBgmList();
   renderBgmPlayers(forceReload);
 }
+
 function savePersonalBgm() {
   const inp = document.getElementById("personalBgmUrl");
   const url = inp ? inp.value.trim() : "";
-  if (url && !parseYouTubeEmbedUrl(url)) {
-    alert("有効なYouTubeのURLを入力してください");
-    return;
-  }
+  if (url && !parseYouTubeEmbedUrl(url)) { alert("有効なYouTubeのURLを入力してください"); return; }
   localStorage.setItem("realms_personal_bgm", url);
   renderBgmPlayers(true);
   showToast(url ? "個人BGMをセットしました！" : "個人BGMをクリアしました");
@@ -2055,61 +1794,31 @@ function renderBgmPlayers(forceReload = false) {
     const list = getSharedBgmList();
     if (list.length === 0) {
       sharedWrap.dataset.currentEmbed = "";
-      sharedWrap.innerHTML = `<p class="note-small">現在、管理者のおすすめBGMは登録されていません（運営管理から追加できます）。</p>`;
+      sharedWrap.innerHTML = `<p class="note-small">現在、管理者のおすすめBGMは登録されていません。</p>`;
     } else {
       if (_selectedAdminBgmIdx >= list.length) _selectedAdminBgmIdx = 0;
       const active = list[_selectedAdminBgmIdx];
       const embed = parseYouTubeEmbedUrl(active.url);
-
-      const selectorHtml = list.length > 1 ? `
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-          ${list.map((it, i) => `
-            <button type="button" class="${i === _selectedAdminBgmIdx ? "btn-primary" : "btn-sub"}" style="padding:4px 10px;font-size:0.8rem;" onclick="selectAdminBgm(${i})">♪ ${escapeHtml(it.title)}</button>
-          `).join("")}
-        </div>
-      ` : "";
-
+      const selectorHtml = list.length > 1 ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">${list.map((it, i) => `<button type="button" class="${i === _selectedAdminBgmIdx ? "btn-primary" : "btn-sub"}" style="padding:4px 10px;font-size:0.8rem;" onclick="selectAdminBgm(${i})">♪ ${escapeHtml(it.title)}</button>`).join("")}</div>` : "";
       if (!forceReload && sharedWrap.dataset.currentEmbed === embed && sharedWrap.querySelector("iframe")) {
         const selBox = sharedWrap.querySelector(".bgm-selector-wrap");
         if (selBox) selBox.innerHTML = selectorHtml;
       } else {
         sharedWrap.dataset.currentEmbed = embed;
-        sharedWrap.innerHTML = `
-          <div class="bgm-selector-wrap">${selectorHtml}</div>
-          <div style="font-weight:bold;margin-bottom:6px;font-size:0.9rem;">再生中: ${escapeHtml(active.title)}</div>
-          <div style="position:relative;height:180px;overflow:hidden;border-radius:8px;background:#000;">
-            <iframe src="${embed}" style="width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-          </div>
-          <div style="margin-top:6px;text-align:right;">
-            <a href="${escapeHtml(active.url)}" target="_blank" rel="noopener" class="btn-sub" style="text-decoration:none;display:inline-block;font-size:0.78rem;">YouTubeアプリで開く</a>
-          </div>
-        `;
+        sharedWrap.innerHTML = `<div class="bgm-selector-wrap">${selectorHtml}</div><div style="font-weight:bold;margin-bottom:6px;font-size:0.9rem;">再生中: ${escapeHtml(active.title)}</div><div style="position:relative;height:180px;overflow:hidden;border-radius:8px;background:#000;"><iframe src="${embed}" style="width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
       }
     }
   }
-
   const personalWrap = document.getElementById("personalBgmPlayerBox");
   const personalInp = document.getElementById("personalBgmUrl");
   if (personalWrap) {
     const pUrl = localStorage.getItem("realms_personal_bgm") || "";
     if (personalInp && !personalInp.value && pUrl) personalInp.value = pUrl;
     const pEmbed = parseYouTubeEmbedUrl(pUrl);
-    if (!forceReload && personalWrap.dataset.currentEmbed === pEmbed && personalWrap.querySelector("iframe")) {
-      // 再生中なら再読み込みしない
-    } else {
+    if (!forceReload && personalWrap.dataset.currentEmbed === pEmbed && personalWrap.querySelector("iframe")) {}
+    else {
       personalWrap.dataset.currentEmbed = pEmbed;
-      if (pEmbed) {
-        personalWrap.innerHTML = `
-          <div style="position:relative;height:180px;overflow:hidden;border-radius:8px;background:#000;margin-top:8px;">
-            <iframe src="${pEmbed}" style="width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
-          </div>
-          <div style="margin-top:6px;text-align:right;">
-            <a href="${escapeHtml(pUrl)}" target="_blank" rel="noopener" class="btn-sub" style="text-decoration:none;display:inline-block;font-size:0.78rem;">YouTubeアプリで開く</a>
-          </div>
-        `;
-      } else {
-        personalWrap.innerHTML = `<p class="note-small">好きなYouTubeのURLを上の欄に貼って「セット」を押すと、自分専用のBGMプレイヤーが表示されます。</p>`;
-      }
+      personalWrap.innerHTML = pEmbed ? `<div style="position:relative;height:180px;overflow:hidden;border-radius:8px;background:#000;margin-top:8px;"><iframe src="${pEmbed}" style="width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>` : `<p class="note-small">好きなYouTubeのURLを貼って「セット」を押すと自分専用のBGMが流せます。</p>`;
     }
   }
 }
@@ -2120,79 +1829,44 @@ function renderBgmPlayers(forceReload = false) {
     const pageDiv = document.createElement("div");
     pageDiv.id = "page-bgm";
     pageDiv.className = "page";
-    pageDiv.innerHTML = `
-      <button class="back-btn" onclick="goPage('home')">← ホームに戻る</button>
-      <div class="card">
-        <div class="card-head">
-          <h2>管理者のおすすめBGM</h2>
-          <button type="button" class="btn-sub" onclick="fetchSharedBgm(true);showToast('BGMを更新しました');">最新に更新</button>
-        </div>
-        <div id="sharedBgmPlayerBox"></div>
-      </div>
-
-      <div class="card">
-        <h2>個人BGMプレイヤー（自分の端末専用）</h2>
-        <p class="note-small" style="margin-bottom:8px;">他のメンバーには見えず、自分だけの作業用YouTubeを流せます。</p>
-        <div class="form-row">
-          <input type="text" id="personalBgmUrl" placeholder="YouTubeのURLを貼り付け（動画・ライブ・再生リスト対応）" />
-          <button type="button" class="btn-primary" onclick="savePersonalBgm()">セット</button>
-          <button type="button" class="btn-sub" onclick="document.getElementById('personalBgmUrl').value='';savePersonalBgm();">解除</button>
-        </div>
-        <div id="personalBgmPlayerBox"></div>
-      </div>
-    `;
+    pageDiv.innerHTML = `<button class="back-btn" onclick="goPage('home')">← ホームに戻る</button><div class="card"><div class="card-head"><h2>管理者のおすすめBGM</h2><button type="button" class="btn-sub" onclick="fetchSharedBgm(true);showToast('BGMを更新しました');">最新に更新</button></div><div id="sharedBgmPlayerBox"></div></div><div class="card"><h2>個人BGMプレイヤー</h2><div class="form-row"><input type="text" id="personalBgmUrl" placeholder="YouTubeのURLを貼り付け" /><button type="button" class="btn-primary" onclick="savePersonalBgm()">セット</button><button type="button" class="btn-sub" onclick="document.getElementById('personalBgmUrl').value='';savePersonalBgm();">解除</button></div><div id="personalBgmPlayerBox"></div></div>`;
     container.appendChild(pageDiv);
   }
-
   const sideNav = document.querySelector(".sidebar-nav");
   if (sideNav && !document.getElementById("side-bgm")) {
     const btn = document.createElement("button");
     btn.id = "side-bgm";
     btn.innerHTML = `<span>BGM</span>`;
-    btn.onclick = () => {
-      goPage("bgm");
-      fetchSharedBgm(false);
-    };
-    const settingsBtn = document.getElementById("side-settings");
-    if (settingsBtn) sideNav.insertBefore(btn, settingsBtn);
-    else sideNav.appendChild(btn);
+    btn.onclick = () => { goPage("bgm"); fetchSharedBgm(false); };
+    sideNav.insertBefore(btn, document.getElementById("side-settings") || null);
   }
-
   const homeGrid = document.querySelector("#page-home .home-grid");
   if (homeGrid && !document.getElementById("homeMenuBgm")) {
     const item = document.createElement("div");
     item.id = "homeMenuBgm";
     item.className = "home-item";
     item.innerHTML = `<span class="home-item-title">BGM</span>`;
-    item.onclick = () => {
-      goPage("bgm");
-      fetchSharedBgm(false);
-    };
+    item.onclick = () => { goPage("bgm"); fetchSharedBgm(false); };
     homeGrid.appendChild(item);
   }
-
   const adminCard = document.querySelector("#page-admin .card");
   if (adminCard && !document.getElementById("adminBgmUrl")) {
     const h3 = document.createElement("h3");
     h3.innerText = "管理者のおすすめBGM（複数追加・全員共有）";
     const row1 = document.createElement("div");
     row1.className = "form-row";
-    row1.innerHTML = `<input type="text" id="adminBgmTitle" placeholder="曲名・タイトル（例：マイクラ作業用Lo-Fi）" />`;
+    row1.innerHTML = `<input type="text" id="adminBgmTitle" placeholder="曲名・タイトル" />`;
     const row2 = document.createElement("div");
     row2.className = "form-row";
     row2.innerHTML = `<input type="text" id="adminBgmUrl" placeholder="YouTubeのURLを入力" /><button type="button" class="btn-primary" onclick="adminAddSharedBgm()">追加</button>`;
     const listBox = document.createElement("div");
     listBox.id = "adminBgmListBox";
-    adminCard.appendChild(h3);
-    adminCard.appendChild(row1);
-    adminCard.appendChild(row2);
-    adminCard.appendChild(listBox);
+    adminCard.append(h3, row1, row2, listBox);
   }
-
   fetchSharedBgm(false);
 })();
 
-// ==================== タスクガチャ ＆ 管理画面整理（コンパクト完全版） ====================
+// ==================== タスクガチャ ＆ 管理画面アコーディオン ====================
 const DEFAULT_GACHA = [
   { tag: "採掘", text: "Y=-58で15分間ブランチマイニング！ダイヤ何個出るか勝負！" },
   { tag: "建築", text: "拠点の周りに街灯やベンチ、花壇を作って生活感をアップさせる" },
@@ -2346,7 +2020,6 @@ function delGachaItem(i) {
     });
   }
 })();
-
 // ==================== Discordボイスチャンネル一覧（サブドメイン保護・完全同期確定版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 const _D_PROTO = "https:" + String.fromCharCode(47, 47);
@@ -2493,290 +2166,5 @@ function openDiscordTarget(roomName, channelId = "") {
     if (!document.hidden) {
       window.open(webServerUrl, "_blank", "noopener");
     }
-  }, 1500);
+  }, 10000);
 }
-function renderAdminRoomLinkInputs(channels) {
-  const box = document.getElementById("adminRoomLinksContainer");
-  if (!box) return;
-  const map = getRoomLinksMap();
-  const list = (Array.isArray(channels) && channels.length > 0)
-    ? [...channels].sort((a, b) => (a.position || 0) - (b.position || 0))
-    : FIXED_VOICE_ROOMS;
-  box.innerHTML = list.map(ch => `
-    <div class="form-row" style="margin-bottom:5px;">
-      <span style="min-width:95px;font-size:0.82rem;font-weight:bold;">🔊 ${escapeHtml(ch.name)}</span>
-      <input type="text" class="admin-room-link-inp" data-cid="${escapeHtml(ch.id)}" value="${escapeHtml(map[ch.id] || "")}" placeholder="この部屋の無期限招待URL（任意）" style="font-size:0.8rem;" />
-    </div>
-  `).join("");
-}
-
-function mergeActiveVoiceMembers(discordMembers, hasLiveDiscordData) {
-  const me = ((typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト").trim().toLowerCase();
-  const manualMap = getManualVoiceMap();
-  const merged = [];
-  const seenNames = new Set();
-
-  (discordMembers || []).forEach(m => {
-    if (m.channel_id) {
-      const uname = String(m.username).trim();
-      if (Date.now() < _forceLeftUntil && uname.toLowerCase() === me) return;
-      merged.push({ username: uname, channel_id: String(m.channel_id), source: "discord" });
-      seenNames.add(uname.toLowerCase());
-    }
-  });
-
-  if (hasLiveDiscordData) {
-    let dirty = false;
-    Object.entries(manualMap).forEach(([user, info]) => {
-      if (!seenNames.has(user.toLowerCase()) && Date.now() - (info.ts || 0) > 20 * 1000) {
-        delete manualMap[user];
-        dirty = true;
-      }
-    });
-    if (dirty) {
-      localStorage.setItem("realms_voice_manual", JSON.stringify(manualMap));
-    }
-  }
-
-  Object.entries(manualMap).forEach(([user, info]) => {
-    if (!seenNames.has(user.toLowerCase())) {
-      merged.push({ username: user, channel_id: String(info.cid), source: "portal" });
-    }
-  });
-
-  return merged;
-}
-
-function renderDiscordDataToUI(gid, data, statusLabel = "", hasLiveDiscordData = false) {
-  if (data && data.instant_invite && data.instant_invite.startsWith("http")) {
-    _discordInviteUrl = data.instant_invite;
-  }
-
-  const pageBox = document.getElementById("discordVoicePageList");
-  const topBar = document.getElementById("topVoiceSlimBar");
-  const callDot = document.getElementById("voiceCallRedDot");
-  const syncStat = document.getElementById("discordSyncStatusText");
-
-  if (syncStat && statusLabel) syncStat.innerText = statusLabel;
-
-  const rawChannels = (data && Array.isArray(data.channels) && data.channels.length > 0)
-    ? data.channels
-    : FIXED_VOICE_ROOMS;
-  const channels = [...rawChannels].sort((a, b) => (a.position || 0) - (b.position || 0));
-  const talking = mergeActiveVoiceMembers(data?.members || [], hasLiveDiscordData);
-  const onlineOnly = (data?.members || []).filter(m => !m.channel_id);
-
-  renderAdminRoomLinkInputs(channels);
-
-  if (callDot) callDot.style.display = talking.length > 0 ? "block" : "none";
-
-  if (topBar) {
-    if (talking.length === 0) {
-      topBar.innerHTML = `<span style="opacity:0.6;">🔊 ボイス通話：現在空き（タップして部屋を見る）</span>`;
-    } else {
-      const chMap = {};
-      channels.forEach(c => { chMap[String(c.id)] = c.name; });
-      const listTxt = talking.map(m => `${escapeHtml(m.username)}（${escapeHtml(chMap[m.channel_id] || "通話中")}）`).join(" / ");
-      topBar.innerHTML = `<span style="color:#ff5252;font-weight:bold;">● 通話中:</span> <span>${listTxt}</span>`;
-    }
-  }
-
-  if (pageBox) {
-    const groups = {};
-    channels.forEach(ch => {
-      const meta = getRoomMeta(ch.name);
-      if (!groups[meta.cat]) groups[meta.cat] = [];
-      groups[meta.cat].push({ ch, meta });
-    });
-
-    const roomsHtml = Object.entries(groups).map(([catTitle, items]) => `
-      <h3 style="margin:12px 0 6px; font-size:0.95rem;">${escapeHtml(catTitle)}</h3>
-      ${items.map(({ ch, meta }) => {
-        const inRoom = talking.filter(m => m.channel_id === String(ch.id));
-        const isFull = meta.limit > 0 && inRoom.length >= meta.limit;
-        const countTxt = meta.limit > 0 ? `${inRoom.length}/${meta.limit}人` : `${inRoom.length}人`;
-        const userBadges = inRoom.length
-          ? inRoom.map(m => `<span class="tag" style="margin-right:4px;background:rgba(76,175,80,0.2);border:1px solid #4caf50;">🟢 ${escapeHtml(m.username)}</span>`).join("")
-          : `<span class="note-small" style="margin:0;">${meta.note ? escapeHtml(meta.note) : "空き（通話なし）"}</span>`;
-        const safeRoomName = escapeHtml(ch.name).replace(/'/g, "\\'");
-        return `
-          <div class="wish-item" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
-            <div>
-              <div style="font-weight:bold; margin-bottom:4px;">🔊 ${escapeHtml(ch.name)} <span class="note-small" style="margin-left:4px;">(${countTxt}${isFull ? "・満員" : ""})</span></div>
-              <div>${userBadges}</div>
-            </div>
-            <button type="button" onclick="openDiscordTarget('${safeRoomName}', '${escapeHtml(ch.id)}')" class="${isFull ? "btn-sub" : "btn-primary"}" style="white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</button>
-          </div>
-        `;
-      }).join("")}
-    `).join("");
-
-    const onlineBoxHtml = onlineOnly.length > 0 ? `
-      <div class="wish-item" style="margin-top:12px;">
-        <div style="font-size:0.82rem;font-weight:bold;margin-bottom:4px;">Discord待機中（オンライン）</div>
-        <div>${onlineOnly.map(m => `<span class="tag" style="margin-right:4px;">${escapeHtml(m.username)}</span>`).join("")}</div>
-      </div>
-    ` : "";
-
-    pageBox.innerHTML = roomsHtml + onlineBoxHtml;
-  }
-}
-async function fetchDiscordWidgetDirect(gid) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
-
-  const u = new URL(_D_PROTO + _SB_SUB + "." + _SB_DOMAIN);
-  u.pathname = ["functions", "v1", "discord-widget"].join("/");
-  u.searchParams.set("gid", gid || DEFAULT_DISCORD_GID);
-  u.searchParams.set("t", String(Date.now()));
-
-  const sbKey = "sb_publishable_B5N9DYTloAP1U4-6nDJENg_kvklNrfc";
-
-  try {
-    const res = await fetch(u.toString(), {
-      cache: "no-store",
-      signal: controller.signal,
-      headers: {
-        "apikey": sbKey,
-        "Authorization": "Bearer " + sbKey
-      }
-    });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    return await res.json();
-  } catch (err) {
-    clearTimeout(timer);
-    throw err;
-  }
-}
-
-async function refreshDiscordRooms(force = false) {
-  const gid = getDiscordGuildId();
-  if (!gid) return;
-
-  const cachedRaw = localStorage.getItem("realms_discord_cache");
-  let cachedData = null;
-  if (cachedRaw) {
-    try {
-      cachedData = JSON.parse(cachedRaw);
-    } catch (e) {}
-  }
-
-  if (!_discordLastFetch) {
-    renderDiscordDataToUI(gid, cachedData || { channels: FIXED_VOICE_ROOMS, members: [] }, cachedData ? "更新中..." : "初期表示", false);
-  }
-
-  const now = Date.now();
-  if (!force && now - _discordLastFetch < 5000) {
-    if (cachedData) renderDiscordDataToUI(gid, cachedData, "", false);
-    return;
-  }
-  _discordLastFetch = now;
-
-  try {
-    const data = await fetchDiscordWidgetDirect(gid);
-    if (data && Array.isArray(data.channels)) {
-      localStorage.setItem("realms_discord_cache", JSON.stringify(data));
-      const d = new Date();
-      const timeStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
-      renderDiscordDataToUI(gid, data, `最終同期: ${timeStr}`, true);
-    }
-  } catch (e) {
-    renderDiscordDataToUI(gid, cachedData || { channels: FIXED_VOICE_ROOMS, members: [] }, `待機中（${e.message}）`, false);
-  }
-}
-
-(function initDiscordVoicePortal() {
-  const callBtn = document.querySelector('[onclick*="openLineCall"]');
-  if (callBtn && !document.getElementById("voiceCallRedDot")) {
-    if (getComputedStyle(callBtn).position === "static") callBtn.style.position = "relative";
-    const dot = document.createElement("span");
-    dot.id = "voiceCallRedDot";
-    dot.style.cssText = "display:none; position:absolute; top:2px; right:2px; width:9px; height:9px; background:#ff3b30; border-radius:50%; box-shadow:0 0 0 2px var(--card, #1e1e1e); pointer-events:none;";
-    callBtn.appendChild(dot);
-  }
-
-  const container = document.querySelector(".container");
-  if (container && !document.getElementById("topVoiceSlimBar")) {
-    const bar = document.createElement("div");
-    bar.id = "topVoiceSlimBar";
-    bar.onclick = () => window.openLineCall();
-    bar.style.cssText = "cursor:pointer; font-size:0.74rem; padding:4px 10px; margin:-4px 0 8px; border-radius:6px; background:rgba(128,128,128,0.08); border:1px solid rgba(128,128,128,0.15); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px;";
-    bar.innerHTML = `<span style="opacity:0.6;">🔊 ボイス通話：現在空き（タップして部屋を見る）</span>`;
-    container.insertBefore(bar, container.firstChild);
-  }
-
-  if (container && !document.getElementById("page-voice")) {
-    const div = document.createElement("div");
-    div.id = "page-voice";
-    div.className = "page";
-    div.innerHTML = `
-      <button class="back-btn" onclick="goPage('home')">← ホームに戻る</button>
-      <div class="card">
-        <div class="card-head">
-          <h2>ボイス通話ルーム一覧</h2>
-          <div style="display:flex;gap:6px;">
-            <button type="button" id="btnLeaveVoiceStatus" class="btn-del" onclick="leaveManualVoice()">通話表示を解除</button>
-            <button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button>
-          </div>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-          <p class="note-small" style="margin:0;">※Discordでの入室・切断に合わせて自動更新されます。</p>
-          <span id="discordSyncStatusText" class="note-small" style="margin:0; opacity:0.75;"></span>
-        </div>
-        <div id="discordVoicePageList"><p class="note-small">読み込み中...</p></div>
-      </div>
-    `;
-    container.appendChild(div);
-  }
-
-  function mountDiscordAdminBox() {
-    const adminCard = document.querySelector("#page-admin .card");
-    if (!adminCard || document.getElementById("adminDiscordGid")) return;
-
-    const h3 = document.createElement("h3");
-    h3.dataset.acc = "1";
-    h3.innerText = "ボイス通話連携（Discord設定）";
-    h3.style.cssText = "cursor:pointer;padding:12px 10px;margin:6px 0 0;background:rgba(128,128,128,0.12);border-radius:8px;display:flex;justify-content:space-between;align-items:center;";
-    const sp = document.createElement("span");
-    sp.innerText = "▲";
-    h3.appendChild(sp);
-
-    const wrap = document.createElement("div");
-    wrap.id = "adminDiscordWrap";
-    wrap.style.cssText = "display:block;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
-    wrap.innerHTML = `
-      <p class="note-small" style="margin-bottom:6px;">各ボイスチャンネルの無期限招待URLを登録すると、ボタン押下で直接その通話に入室できます。</p>
-      <div class="form-row" style="margin-bottom:6px;">
-        <input type="text" id="adminDiscordGid" value="${escapeHtml(getDiscordGuildId())}" placeholder="サーバーID" />
-        <input type="text" id="adminDiscordInvite" value="${escapeHtml(getDiscordServerInviteUrl())}" placeholder="サーバー全体の無期限招待URL" />
-      </div>
-      <div id="adminRoomLinksContainer" style="margin:8px 0;"></div>
-      <button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">設定を保存</button>
-    `;
-    h3.onclick = () => {
-      const o = wrap.style.display === "block";
-      wrap.style.display = o ? "none" : "block";
-      sp.innerText = o ? "▼" : "▲";
-      if (!o) renderAdminRoomLinkInputs();
-    };
-    adminCard.append(h3, wrap);
-    renderAdminRoomLinkInputs();
-  }
-
-  mountDiscordAdminBox();
-  const _origOpenAdmin = window.openAdminPage;
-  if (typeof _origOpenAdmin === "function") {
-    window.openAdminPage = function(...args) {
-      _origOpenAdmin.apply(this, args);
-      mountDiscordAdminBox();
-      renderAdminRoomLinkInputs();
-    };
-  }
-
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshDiscordRooms(true);
-  });
-  refreshDiscordRooms(true);
-  setInterval(() => refreshDiscordRooms(false), 10000);
-})();
