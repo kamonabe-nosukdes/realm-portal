@@ -580,49 +580,332 @@ function deleteCoord(id) {
   renderCoords();
   renderHomePins();
 }
+function startWishReply(postId) {
+  const w = wishes.find(x => x.id === _activeWishId);
+  const p = (w?.posts || []).find(x => x.id === postId);
+  if (!p) return;
+  _wishReplyTo = { user: p.user, text: p.text };
+  renderWishes();
+  setTimeout(() => document.getElementById("wishPostInput")?.focus(), 50);
+}
 
-// ==================== やりたいことリスト ====================
-let wishes = JSON.parse(localStorage.getItem("realms_wishes") || "[]");
+function sendWishPost() {
+  const w = wishes.find(x => x.id === _activeWishId);
+  if (!w || w.closed) return;
+  const inp = document.getElementById("wishPostInput");
+  const text = inp ? inp.value.trim() : "";
+  if (!text) return;
+
+  const me = playerName || "ゲスト";
+  const now = new Date();
+  const time = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+  w.posts = w.posts || [];
+  w.posts.push({
+    id: "wp-" + Date.now(),
+    user: me,
+    time,
+    text,
+    replyTo: _wishReplyTo,
+    reactions: {}
+  });
+  w.updatedAt = Date.now();
+  _wishReplyTo = null;
+  saveWishesAndRender();
+}
+
+function deleteWishPost(postId) {
+  if (!confirm("このメッセージを削除しますか？")) return;
+  const w = wishes.find(x => x.id === _activeWishId);
+  if (!w) return;
+  w.posts = (w.posts || []).filter(p => p.id !== postId);
+  saveWishesAndRender();
+}
+
+function toggleWishStamp(postId) {
+  _wishPickerMsgId = _wishPickerMsgId === postId ? null : postId;
+  renderWishes();
+}
+
+function reactWishPost(postId, stamp) {
+  const me = playerName || "ゲスト";
+  const w = wishes.find(x => x.id === _activeWishId);
+  const p = (w?.posts || []).find(x => x.id === postId);
+  if (!p) return;
+  p.reactions = p.reactions || {};
+  p.reactions[stamp] = p.reactions[stamp] || [];
+  const idx = p.reactions[stamp].indexOf(me);
+  if (idx >= 0) p.reactions[stamp].splice(idx, 1);
+  else p.reactions[stamp].push(me);
+  if (p.reactions[stamp].length === 0) delete p.reactions[stamp];
+  _wishPickerMsgId = null;
+  saveWishesAndRender();
+}
 
 function renderWishes() {
   const wrap = document.getElementById("wishList");
   if (!wrap) return;
-  const q = (document.getElementById("searchWish")?.value || "").toLowerCase();
-  const sort = document.getElementById("sortWish")?.value || "newest";
   const me = playerName || "ゲスト";
-  let list = wishes.filter(w => !q || w.title.toLowerCase().includes(q));
-  if (sort === "yes") list = [...list].sort((a, b) => (b.yes?.length || 0) - (a.yes?.length || 0));
-  else if (sort === "help") list = [...list].sort((a, b) => (b.help?.length || 0) - (a.help?.length || 0));
+  const isAdmin = typeof isAdminDevice !== "undefined" && isAdminDevice;
 
-  wrap.innerHTML = list.length === 0 ? `<p class="note-small">提案はありません。</p>` : list.map(w => {
+  if (_activeWishId) {
+    const w = wishes.find(x => x.id === _activeWishId);
+    if (!w) {
+      _activeWishId = null;
+      renderWishes();
+      return;
+    }
     const yesList = w.yes || [], helpList = w.help || [], noList = w.no || [];
-    return `
-      <div class="wish-item">
-        <div style="display:flex;justify-content:space-between;">
-          <div><strong>${escapeHtml(w.title)}</strong> <span class="note-small">提案: ${escapeHtml(w.author)}</span></div>
-          <button class="btn-del" onclick="deleteWish('${w.id}')">削除</button>
+    const posts = w.posts || [];
+    const canManage = w.author === me || isAdmin;
+
+    wrap.innerHTML = `
+      <div style="margin-bottom:10px;">
+        <button type="button" class="btn-sub" onclick="closeWishThread()">← 一覧に戻る</button>
+      </div>
+      <div class="wish-item" style="padding:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+          <div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:4px;">
+              ${w.pinned ? `<span class="tag" style="background:rgba(255,193,7,0.25);border:1px solid #ffc107;">📌 固定</span>` : ""}
+              <span class="tag">${w.closed ? "🔒 完了" : "💬 進行中"}</span>
+              ${(w.tags || []).map(tg => `<span class="tag">${escapeHtml(tg)}</span>`).join("")}
+            </div>
+            <h3 style="margin:4px 0;">${escapeHtml(w.title)}</h3>
+            <div class="note-small">提案: <strong>${escapeHtml(w.author)}</strong> ${w.timeStr ? `(${escapeHtml(w.timeStr)})` : ""}</div>
+          </div>
+          ${canManage ? `
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <button type="button" class="btn-sub" onclick="toggleWishPinned('${w.id}')">${w.pinned ? "固定解除" : "上部固定"}</button>
+              <button type="button" class="btn-sub" onclick="toggleWishClosed('${w.id}')">${w.closed ? "再開" : "完了にする"}</button>
+              <button type="button" class="btn-del" onclick="deleteWish('${w.id}')">削除</button>
+            </div>
+          ` : ""}
         </div>
-        <div class="vote-bar">
-          <button class="vote-btn ${yesList.includes(me) ? "voted-yes" : ""}" onclick="voteWish('${w.id}', 'yes')">賛成 (${yesList.length})</button>
-          <button class="vote-btn ${helpList.includes(me) ? "voted-help" : ""}" onclick="voteWish('${w.id}', 'help')">手伝える！ (${helpList.length})</button>
-          <button class="vote-btn ${noList.includes(me) ? "voted-no" : ""}" onclick="voteWish('${w.id}', 'no')">反対 (${noList.length})</button>
+
+        ${w.desc ? `<div style="white-space:pre-wrap;background:rgba(128,128,128,0.08);padding:8px 10px;border-radius:8px;margin-bottom:8px;font-size:0.9rem;">${escapeHtml(w.desc)}</div>` : ""}
+
+        <div class="vote-bar" style="margin-bottom:10px;">
+          <button type="button" class="vote-btn ${yesList.includes(me) ? "voted-yes" : ""}" onclick="voteWish('${w.id}', 'yes')">賛成 (${yesList.length})</button>
+          <button type="button" class="vote-btn ${helpList.includes(me) ? "voted-help" : ""}" onclick="voteWish('${w.id}', 'help')">手伝える！ (${helpList.length})</button>
+          <button type="button" class="vote-btn ${noList.includes(me) ? "voted-no" : ""}" onclick="voteWish('${w.id}', 'no')">反対 (${noList.length})</button>
         </div>
+        <div id="wishThreadBox" class="chat-box" style="height:280px;margin-bottom:8px;">
+          ${posts.length === 0
+            ? `<p class="note-small">まだ会話はありません。作戦会議や資材相談を書き込もう！</p>`
+            : posts.map(p => {
+              const reacts = p.reactions || {};
+              const reactHtml = Object.keys(reacts).map(st => `<button type="button" class="react-pill${reacts[st].includes(me) ? " mine" : ""}" onclick="reactWishPost('${p.id}','${st}')">${st}${reacts[st].length}</button>`).join("");
+              return `
+                <div class="chat-msg${p.user === me ? " me" : ""}">
+                  <div style="display:flex;justify-content:space-between;gap:8px;font-size:0.72rem;color:var(--muted);">
+                    <span><strong>${escapeHtml(p.user)}</strong> ${escapeHtml(p.time)}</span>
+                    <span>
+                      <button type="button" class="mini-btn" onclick="toggleWishStamp('${p.id}')">☺</button>
+                      <button type="button" class="mini-btn" onclick="startWishReply('${p.id}')">↩</button>
+                      ${(p.user === me || isAdmin) ? `<button type="button" class="mini-btn" onclick="deleteWishPost('${p.id}')">削除</button>` : ""}
+                    </span>
+                  </div>
+                  ${p.replyTo ? `<div class="reply-quote">↩ ${escapeHtml(p.replyTo.user)}: ${escapeHtml(p.replyTo.text)}</div>` : ""}
+                  <div class="chat-text" style="white-space:pre-wrap;">${escapeHtml(p.text)}</div>
+                  ${reactHtml ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;">${reactHtml}</div>` : ""}
+                  <div class="stamp-picker${_wishPickerMsgId === p.id ? " open" : ""}">
+                    ${WISH_STAMPS.map(st => `<button type="button" onclick="reactWishPost('${p.id}','${st}')">${st}</button>`).join("")}
+                  </div>
+                </div>
+              `;
+            }).join("")}
+        </div>
+
+        ${w.closed
+          ? `<p class="note-small" style="text-align:center;">このプロジェクトは「完了」のため新規書き込みは締め切られています。</p>`
+          : `
+            ${_wishReplyTo ? `
+              <div class="reply-banner open" style="margin-bottom:6px;">
+                <span>↩ 返信 (${escapeHtml(_wishReplyTo.user)}): ${escapeHtml(_wishReplyTo.text.slice(0, 28))}</span>
+                <button type="button" class="mini-btn" onclick="_wishReplyTo=null;renderWishes();">✕</button>
+              </div>
+            ` : ""}
+            <div class="form-row" style="margin-bottom:0;">
+              <input type="text" id="wishPostInput" placeholder="このプロジェクトに書き込む..." onkeydown="if(event.key==='Enter')sendWishPost()" />
+              <button type="button" class="btn-primary" onclick="sendWishPost()">送信</button>
+            </div>
+          `}
       </div>
     `;
-  }).join("");
+    const box = document.getElementById("wishThreadBox");
+    if (box) box.scrollTop = box.scrollHeight;
+    return;
+  }
+
+  const q = (document.getElementById("searchWish")?.value || "").toLowerCase();
+  const sort = document.getElementById("sortWish")?.value || "newest";
+
+  let list = wishes.filter(w => {
+    const tagOk = _wishFilterTag === "ALL" || (w.tags || []).includes(_wishFilterTag);
+    const qOk = !q || w.title.toLowerCase().includes(q) || (w.desc || "").toLowerCase().includes(q) || (w.author || "").toLowerCase().includes(q);
+    return tagOk && qOk;
+  });
+
+  list = [...list].sort((a, b) => {
+    if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+    if (sort === "yes") return (b.yes?.length || 0) - (a.yes?.length || 0);
+    if (sort === "help") return (b.help?.length || 0) - (a.help?.length || 0);
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+
+  const filterChipsHtml = ["ALL", ...WISH_TAGS].map(tg => `
+    <div class="chip${_wishFilterTag === tg ? " selected" : ""}" onclick="setWishFilterTag('${tg}')">${tg === "ALL" ? "すべて" : tg}</div>
+  `).join("");
+
+  const createAreaHtml = `
+    <div style="margin-bottom:10px;">
+      <button type="button" class="btn-primary" onclick="const b=document.getElementById('wishCreateBox');b.style.display=b.style.display==='none'?'block':'none'">＋ 新しいプロジェクト・やりたいことを作成</button>
+      <div id="wishCreateBox" style="display:none;margin-top:8px;padding:10px;border:1px solid rgba(128,128,128,0.25);border-radius:8px;">
+        <div class="form-row"><input type="text" id="wishTitle" placeholder="タイトル（例：天空トラップタワー建設・ネザー鉄道整備）" /></div>
+        <div style="margin-bottom:8px;">
+          <div class="note-small" style="margin-bottom:4px;">タグを選択（複数可）：</div>
+          <div id="wishCreateTags" class="chip-group">
+            ${WISH_TAGS.map(tg => `<div class="chip" onclick="toggleWishTagChip(this)">${tg}</div>`).join("")}
+          </div>
+        </div>
+        <div class="form-row"><textarea id="wishDesc" rows="2" placeholder="詳しい内容・目的・目標座標など（任意）"></textarea></div>
+        <button type="button" class="btn-primary" onclick="addWish()">作成してスレッドを開く</button>
+      </div>
+    </div>
+    <div class="chip-group" style="margin-bottom:10px;">${filterChipsHtml}</div>
+  `;
+
+  const cardsHtml = list.length === 0
+    ? `<p class="note-small">該当するプロジェクト・提案はありません。</p>`
+    : list.map(w => {
+      const yesList = w.yes || [], helpList = w.help || [], noList = w.no || [];
+      const posts = w.posts || [];
+      const lastMsg = posts.length > 0 ? `${posts[posts.length - 1].user}: ${posts[posts.length - 1].text}` : (w.desc || "");
+      return `
+        <div class="wish-item" onclick="openWishThread('${w.id}')" style="cursor:pointer;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              ${w.pinned ? `<span class="tag" style="background:rgba(255,193,7,0.25);border:1px solid #ffc107;">📌 固定</span>` : ""}
+              <span class="tag">${w.closed ? "完了" : "進行中"}</span>
+              ${(w.tags || []).map(tg => `<span class="tag">${escapeHtml(tg)}</span>`).join("")}
+            </div>
+            <span class="note-small" style="margin:0;white-space:nowrap;">💬 ${posts.length}件</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:0.98rem;">${escapeHtml(w.title)}</strong>
+            <span class="note-small" style="margin:0;">提案: ${escapeHtml(w.author)}</span>
+          </div>
+          ${lastMsg ? `<div class="note-small" style="margin:4px 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(lastMsg)}</div>` : ""}
+          <div class="vote-bar">
+            <button type="button" class="vote-btn ${yesList.includes(me) ? "voted-yes" : ""}" onclick="voteWish('${w.id}', 'yes', event)">賛成 (${yesList.length})</button>
+            <button type="button" class="vote-btn ${helpList.includes(me) ? "voted-help" : ""}" onclick="voteWish('${w.id}', 'help', event)">手伝える！ (${helpList.length})</button>
+            <button type="button" class="vote-btn ${noList.includes(me) ? "voted-no" : ""}" onclick="voteWish('${w.id}', 'no', event)">反対 (${noList.length})</button>
+            <button type="button" class="btn-sub" style="margin-left:auto;font-size:0.78rem;" onclick="openWishThread('${w.id}')">会話を開く →</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+  wrap.innerHTML = createAreaHtml + cardsHtml;
+}
+
+// ==================== やりたいことリスト（プロジェクト・フォーラム進化版） ====================
+let wishes = JSON.parse(localStorage.getItem("realms_wishes") || "[]");
+let _activeWishId = null;
+let _wishFilterTag = "ALL";
+let _wishReplyTo = null;
+let _wishPickerMsgId = null;
+
+const WISH_TAGS = ["建築", "装置・回路", "探索・討伐", "資源集め", "イベント", "その他"];
+const WISH_STAMPS = ["👍", "❤️", "😂", "🎉", "🔥", "🙏", "👀", "✅"];
+
+function saveWishesAndRender() {
+  localStorage.setItem("realms_wishes", JSON.stringify(wishes));
+  renderWishes();
+}
+
+function toggleWishTagChip(el) {
+  el.classList.toggle("selected");
+}
+
+function setWishFilterTag(tag) {
+  _wishFilterTag = tag;
+  renderWishes();
+}
+
+function openWishThread(id) {
+  _activeWishId = id;
+  _wishReplyTo = null;
+  _wishPickerMsgId = null;
+  renderWishes();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function closeWishThread() {
+  _activeWishId = null;
+  _wishReplyTo = null;
+  _wishPickerMsgId = null;
+  renderWishes();
+}
+
+function toggleWishClosed(id) {
+  const w = wishes.find(x => x.id === id);
+  if (!w) return;
+  w.closed = !w.closed;
+  saveWishesAndRender();
+}
+
+function toggleWishPinned(id) {
+  const w = wishes.find(x => x.id === id);
+  if (!w) return;
+  w.pinned = !w.pinned;
+  saveWishesAndRender();
 }
 
 function addWish() {
-  const title = document.getElementById("wishTitle").value.trim();
-  if (!title) return;
-  wishes.unshift({ id: String(Date.now()), title, author: playerName || "ゲスト", yes: [], help: [], no: [] });
-  localStorage.setItem("realms_wishes", JSON.stringify(wishes));
-  document.getElementById("wishTitle").value = "";
-  renderWishes();
-  showToast("提案を追加しました");
+  const titleEl = document.getElementById("wishTitle");
+  const descEl = document.getElementById("wishDesc");
+  const title = titleEl ? titleEl.value.trim() : "";
+  const desc = descEl ? descEl.value.trim() : "";
+  if (!title) {
+    alert("タイトルを入力してください");
+    return;
+  }
+  const tags = Array.from(document.querySelectorAll("#wishCreateTags .chip.selected")).map(el => el.innerText);
+  const now = new Date();
+  const timeStr = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+  const newItem = {
+    id: String(Date.now()),
+    title,
+    desc,
+    author: playerName || "ゲスト",
+    timeStr,
+    updatedAt: Date.now(),
+    tags: tags.length > 0 ? tags : ["その他"],
+    pinned: false,
+    closed: false,
+    yes: [],
+    help: [],
+    no: [],
+    posts: []
+  };
+
+  wishes.unshift(newItem);
+  if (titleEl) titleEl.value = "";
+  if (descEl) descEl.value = "";
+  document.querySelectorAll("#wishCreateTags .chip").forEach(el => el.classList.remove("selected"));
+  const createBox = document.getElementById("wishCreateBox");
+  if (createBox) createBox.style.display = "none";
+
+  _activeWishId = newItem.id;
+  saveWishesAndRender();
+  showToast("プロジェクトを作成しました！");
 }
 
-function voteWish(id, type) {
+function voteWish(id, type, e) {
+  if (e) e.stopPropagation();
   const me = playerName || "ゲスト";
   const w = wishes.find(item => item.id === id);
   if (!w) return;
@@ -632,76 +915,16 @@ function voteWish(id, type) {
   w.help = w.help.filter(u => u !== me);
   w.no = w.no.filter(u => u !== me);
   if (!already) w[type].push(me);
-  localStorage.setItem("realms_wishes", JSON.stringify(wishes));
-  renderWishes();
+  saveWishesAndRender();
 }
 
-function deleteWish(id) {
-  if (!confirm("削除しますか？")) return;
+function deleteWish(id, e) {
+  if (e) e.stopPropagation();
+  if (!confirm("このプロジェクトを削除しますか？（中の会話も消えます）")) return;
   wishes = wishes.filter(w => w.id !== id);
-  localStorage.setItem("realms_wishes", JSON.stringify(wishes));
-  renderWishes();
-}
-
-// ==================== 質問掲示板（Q&A） ====================
-let questions = JSON.parse(localStorage.getItem("realms_questions") || "[]");
-
-function addQuestion() {
-  const body = document.getElementById("qaQuestionInput").value.trim();
-  if (!body) return;
-  const now = new Date();
-  const time = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  questions.unshift({ id: String(Date.now()), author: playerName || "ゲスト", body, time, solved: false, answers: [] });
-  localStorage.setItem("realms_questions", JSON.stringify(questions));
-  document.getElementById("qaQuestionInput").value = "";
-  renderQaList();
-  showToast("質問を投稿しました");
-}
-
-function addAnswer(qid) {
-  const input = document.getElementById("qaAns-" + qid);
-  const body = input ? input.value.trim() : "";
-  if (!body) return;
-  const q = questions.find(item => item.id === qid);
-  if (!q) return;
-  q.answers = q.answers || [];
-  q.answers.push({ author: playerName || "ゲスト", body });
-  localStorage.setItem("realms_questions", JSON.stringify(questions));
-  renderQaList();
-}
-
-function toggleSolved(qid) {
-  const q = questions.find(item => item.id === qid);
-  if (!q) return;
-  q.solved = !q.solved;
-  localStorage.setItem("realms_questions", JSON.stringify(questions));
-  renderQaList();
-}
-
-function renderQaList() {
-  const wrap = document.getElementById("qaList");
-  if (!wrap) return;
-  const qText = (document.getElementById("searchQa")?.value || "").toLowerCase();
-  const status = document.getElementById("filterQaStatus")?.value || "all";
-  const list = questions.filter(q => {
-    if (status === "open" && q.solved) return false;
-    if (status === "solved" && !q.solved) return false;
-    return !qText || q.body.toLowerCase().includes(qText);
-  });
-  wrap.innerHTML = list.length === 0 ? `<p class="note-small">質問はありません。</p>` : list.map(q => `
-    <div class="qa-item">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <div><span class="tag">${q.solved ? "解決済み" : "回答募集中"}</span> <strong>${escapeHtml(q.author)}</strong> <span class="note-small">${escapeHtml(q.time)}</span></div>
-        <button class="btn-sub" onclick="toggleSolved('${q.id}')">${q.solved ? "未解決に戻す" : "解決済みにする"}</button>
-      </div>
-      <div class="notice-body" style="margin-top:6px;">${escapeHtml(q.body)}</div>
-      ${(q.answers || []).map(a => `<div class="qa-answer"><strong>${escapeHtml(a.author)}</strong>: ${escapeHtml(a.body)}</div>`).join("")}
-      <div class="form-row" style="margin-top:8px;margin-bottom:0;">
-        <input type="text" id="qaAns-${q.id}" placeholder="回答を書く..." />
-        <button class="btn-sub" onclick="addAnswer('${q.id}')">回答</button>
-      </div>
-    </div>
-  `).join("");
+  if (_activeWishId === id) _activeWishId = null;
+  saveWishesAndRender();
+  showToast("削除しました");
 }
 
 // ==================== チャット（全体・個人DM切替＋リプライ＋スタンプ） ====================
