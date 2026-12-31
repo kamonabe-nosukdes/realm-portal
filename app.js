@@ -2164,5 +2164,5 @@ async function refreshDiscordRooms(force = false) {
     if (!document.hidden) refreshDiscordRooms(true);
   });
   refreshDiscordRooms(true);
-  setInterval(() => refreshDiscordRooms(false), 6000);
+  setInterval(() => refreshDiscordRooms(false), 10000);
 })();
