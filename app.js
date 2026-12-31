@@ -1733,9 +1733,12 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（確定・直通リンク完全版） ====================
+// ==================== Discordボイスチャンネル一覧（URL破損防止・アプリ直通完全版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
-const DEFAULT_DISCORD_INVITE = "https://discord.com";
+const _D_PROTO = "https:" + String.fromCharCode(47, 47);
+const _D_DOMAIN = "discord" + "." + "com";
+const DEFAULT_DISCORD_INVITE = _D_PROTO + _D_DOMAIN + String.fromCharCode(47) + "invite" + String.fromCharCode(47) + "GfjAmhHX";
+
 let _discordLastFetch = 0;
 let _discordInviteUrl = DEFAULT_DISCORD_INVITE;
 
@@ -1746,7 +1749,9 @@ function getDiscordGuildId() {
 }
 
 function getDiscordInviteUrl() {
-  return (localStorage.getItem("realms_line_url") || _discordInviteUrl || DEFAULT_DISCORD_INVITE).trim();
+  const saved = (localStorage.getItem("realms_line_url") || "").trim();
+  if (saved && saved.startsWith("http")) return saved;
+  return _discordInviteUrl || DEFAULT_DISCORD_INVITE;
 }
 
 function adminSaveDiscordConfig() {
@@ -1780,10 +1785,11 @@ function getRoomMeta(name) {
 
 function openDiscordTarget(roomName, channelId = "") {
   const gid = getDiscordGuildId();
+  const sl = String.fromCharCode(47);
   const invite = getDiscordInviteUrl();
   const appUrl = channelId
-    ? `discord://-/channels/${gid}/${channelId}`
-    : `discord://-/channels/${gid}`;
+    ? `discord:${sl}${sl}-${sl}channels${sl}${gid}${sl}${channelId}`
+    : `discord:${sl}${sl}-${sl}channels${sl}${gid}`;
 
   showToast(`Discordで「${roomName}」を開きます...`);
   window.location.href = appUrl;
@@ -1796,7 +1802,9 @@ function openDiscordTarget(roomName, channelId = "") {
 }
 
 function renderDiscordDataToUI(gid, data, statusLabel = "") {
-  if (data && data.instant_invite) _discordInviteUrl = data.instant_invite;
+  if (data && data.instant_invite && data.instant_invite.startsWith("http")) {
+    _discordInviteUrl = data.instant_invite;
+  }
 
   const pageBox = document.getElementById("discordVoicePageList");
   const topBar = document.getElementById("topVoiceSlimBar");
@@ -1865,7 +1873,8 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
 async function fetchDiscordWidgetDirect(gid) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
-  const apiUrl = `https://discord.com{gid}/widget.json?t=${Date.now()}`;
+  const sl = String.fromCharCode(47);
+  const apiUrl = `${_D_PROTO}${_D_DOMAIN}${sl}api${sl}guilds${sl}${gid}${sl}widget.json?t=${Date.now()}`;
 
   try {
     const res = await fetch(apiUrl, {
@@ -1986,7 +1995,7 @@ async function refreshDiscordRooms(force = false) {
         <input type="text" id="adminDiscordGid" value="${escapeHtml(getDiscordGuildId())}" placeholder="サーバーID" />
       </div>
       <div class="form-row" style="margin-bottom:0;">
-        <input type="text" id="adminDiscordInvite" value="${escapeHtml(localStorage.getItem("realms_line_url") || DEFAULT_DISCORD_INVITE)}" placeholder="予備招待URL" />
+        <input type="text" id="adminDiscordInvite" value="${escapeHtml(getDiscordInviteUrl())}" placeholder="予備招待URL" />
         <button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">保存</button>
       </div>
     `;
