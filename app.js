@@ -1733,10 +1733,22 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（3分割・エラー解消＋部屋別直通リンク完全版） ====================
+// ==================== Discordボイスチャンネル一覧（3分割・部屋別入力欄常時表示・直通確定版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 const _D_PROTO = "https:" + String.fromCharCode(47, 47);
 const _D_DOMAIN = "discord" + "." + "com";
+
+const FIXED_VOICE_ROOMS = [
+  { id: "1584143554715062284", name: "雑談1" },
+  { id: "1584143597987565580", name: "雑談2" },
+  { id: "1584143660818366585", name: "ゲーム1" },
+  { id: "1584143704531406868", name: "ゲーム2" },
+  { id: "1584143810458296360", name: "個人1" },
+  { id: "1584143843513598062", name: "個人2" },
+  { id: "1584143881245560935", name: "配信1" },
+  { id: "1584143922123509811", name: "配信2" },
+  { id: "1584161082572800020", name: "vcを作成" }
+];
 
 let _discordLastFetch = 0;
 let _discordInviteUrl = "";
@@ -1826,10 +1838,12 @@ function openDiscordTarget(roomName, channelId = "") {
 }
 function renderAdminRoomLinkInputs(channels) {
   const box = document.getElementById("adminRoomLinksContainer");
-  if (!box || !Array.isArray(channels)) return;
+  if (!box) return;
   const map = getRoomLinksMap();
-  const sorted = [...channels].sort((a, b) => (a.position || 0) - (b.position || 0));
-  box.innerHTML = sorted.map(ch => `
+  const list = (Array.isArray(channels) && channels.length > 0)
+    ? [...channels].sort((a, b) => (a.position || 0) - (b.position || 0))
+    : FIXED_VOICE_ROOMS;
+  box.innerHTML = list.map(ch => `
     <div class="form-row" style="margin-bottom:5px;">
       <span style="min-width:95px;font-size:0.82rem;font-weight:bold;">🔊 ${escapeHtml(ch.name)}</span>
       <input type="text" class="admin-room-link-inp" data-cid="${escapeHtml(ch.id)}" value="${escapeHtml(map[ch.id] || "")}" placeholder="この部屋の無期限招待URL（任意）" style="font-size:0.8rem;" />
@@ -2031,8 +2045,14 @@ async function refreshDiscordRooms(force = false) {
       <div id="adminRoomLinksContainer" style="margin:8px 0;"></div>
       <button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">設定を保存</button>
     `;
-    h3.onclick = () => { const o = wrap.style.display === "block"; wrap.style.display = o ? "none" : "block"; sp.innerText = o ? "▼" : "▲"; };
+    h3.onclick = () => {
+      const o = wrap.style.display === "block";
+      wrap.style.display = o ? "none" : "block";
+      sp.innerText = o ? "▼" : "▲";
+      if (!o) renderAdminRoomLinkInputs();
+    };
     adminCard.append(h3, wrap);
+    renderAdminRoomLinkInputs();
   }
 
   document.addEventListener("visibilitychange", () => {
