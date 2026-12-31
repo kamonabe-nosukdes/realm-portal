@@ -1738,6 +1738,11 @@ const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 let _discordInviteUrl = "";
 
+function getDiscordBaseUrl() {
+  const sl = String.fromCharCode(47);
+  return "https:" + sl + sl + "discord" + "." + "com";
+}
+
 function getDiscordGuildId() {
   const raw = localStorage.getItem("realms_discord_gid") || "";
   const m = String(raw).match(/\d{17,20}/);
@@ -1777,10 +1782,14 @@ function getRoomMeta(name) {
   return { cat: "✨ Bot作成・カスタム部屋", limit: 0, note: "" };
 }
 
-function openDiscordTarget(roomName) {
+function openDiscordTarget(roomName, channelId = "") {
   const gid = getDiscordGuildId();
   const invite = getDiscordInviteUrl();
-  const targetUrl = invite || `https://discord.com{gid}`;
+  const sl = String.fromCharCode(47);
+  const chPath = channelId ? `${sl}${channelId}` : "";
+  const fallbackUrl = `${getDiscordBaseUrl()}${sl}channels${sl}${gid}${chPath}`;
+  const targetUrl = invite || fallbackUrl;
+
   showToast(`Discordを開きます →「${roomName}」を選んで入室してください`);
   window.open(targetUrl, "_blank", "noopener");
 }
@@ -1844,7 +1853,7 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
                 <div style="font-weight:bold; margin-bottom:4px;">🔊 ${escapeHtml(ch.name)} <span class="note-small" style="margin-left:4px;">(${countTxt}${isFull ? "・満員" : ""})</span></div>
                 <div>${userBadges}</div>
               </div>
-              <button type="button" onclick="openDiscordTarget('${safeRoomName}')" class="${isFull ? "btn-sub" : "btn-primary"}" style="white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</button>
+              <button type="button" onclick="openDiscordTarget('${safeRoomName}', '${escapeHtml(ch.id)}')" class="${isFull ? "btn-sub" : "btn-primary"}" style="white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</button>
             </div>
           `;
         }).join("")}
@@ -1855,8 +1864,11 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
 async function fetchDiscordWidgetDirect(gid) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
+  const sl = String.fromCharCode(47);
+  const apiUrl = `${getDiscordBaseUrl()}${sl}api${sl}guilds${sl}${gid}${sl}widget.json?t=${Date.now()}`;
+
   try {
-    const res = await fetch(`https://discord.com{gid}/widget.json?t=${Date.now()}`, {
+    const res = await fetch(apiUrl, {
       cache: "no-store",
       signal: controller.signal
     });
@@ -1971,12 +1983,12 @@ async function refreshDiscordRooms(force = false) {
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:none;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
     wrap.innerHTML = `
-      <p class="note-small" style="margin-bottom:6px;">1. Discordの「サーバー設定 → ウィジェット」を有効にしてサーバーIDを入力してください。<br>2. 飛べない場合は、無期限の招待URL（https://discord.gg...）も登録しておくと確実に入室できます。</p>
+      <p class="note-small" style="margin-bottom:6px;">1. Discordの「サーバー設定 → ウィジェット」を有効にしてサーバーIDを入力してください。<br>2. 飛べない場合は、無期限の招待URLも登録しておくと確実に入室できます。</p>
       <div class="form-row" style="margin-bottom:6px;">
         <input type="text" id="adminDiscordGid" value="${escapeHtml(getDiscordGuildId())}" placeholder="18〜19桁のサーバーIDを入力" />
       </div>
       <div class="form-row" style="margin-bottom:0;">
-        <input type="text" id="adminDiscordInvite" value="${escapeHtml(localStorage.getItem("realms_line_url") || "")}" placeholder="招待URL（例: https://discord.gg）" />
+        <input type="text" id="adminDiscordInvite" value="${escapeHtml(localStorage.getItem("realms_line_url") || "")}" placeholder="招待URL（discord.gg/...）" />
         <button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">保存</button>
       </div>
     `;
