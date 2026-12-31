@@ -1733,14 +1733,13 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（URL破損防止・アプリ直通完全版） ====================
+// ==================== Discordボイスチャンネル一覧（3分割・エラー解消＋部屋別直通リンク完全版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 const _D_PROTO = "https:" + String.fromCharCode(47, 47);
 const _D_DOMAIN = "discord" + "." + "com";
-const DEFAULT_DISCORD_INVITE = _D_PROTO + _D_DOMAIN + String.fromCharCode(47) + "invite" + String.fromCharCode(47) + "GfjAmhHX";
 
 let _discordLastFetch = 0;
-let _discordInviteUrl = DEFAULT_DISCORD_INVITE;
+let _discordInviteUrl = "";
 
 function getDiscordGuildId() {
   const raw = localStorage.getItem("realms_discord_gid") || "";
@@ -1748,10 +1747,19 @@ function getDiscordGuildId() {
   return m ? m[0] : DEFAULT_DISCORD_GID;
 }
 
-function getDiscordInviteUrl() {
+function getRoomLinksMap() {
+  try {
+    return JSON.parse(localStorage.getItem("realms_discord_room_links") || "{}");
+  } catch (e) {
+    return {};
+  }
+}
+
+function getDiscordServerInviteUrl() {
   const saved = (localStorage.getItem("realms_line_url") || "").trim();
-  if (saved && saved.startsWith("http")) return saved;
-  return _discordInviteUrl || DEFAULT_DISCORD_INVITE;
+  if (saved && saved.startsWith("http") && !saved.includes("GfjAmhHX")) return saved;
+  if (_discordInviteUrl && _discordInviteUrl.startsWith("http")) return _discordInviteUrl;
+  return "";
 }
 
 function adminSaveDiscordConfig() {
@@ -1763,6 +1771,14 @@ function adminSaveDiscordConfig() {
   const invite = (document.getElementById("adminDiscordInvite")?.value || "").trim();
   localStorage.setItem("realms_line_url", invite);
   if (typeof lineUrl !== "undefined") lineUrl = invite;
+
+  const map = {};
+  document.querySelectorAll(".admin-room-link-inp").forEach(inp => {
+    const cid = inp.dataset.cid;
+    const val = inp.value.trim();
+    if (cid && val) map[cid] = val;
+  });
+  localStorage.setItem("realms_discord_room_links", JSON.stringify(map));
 
   showToast("Discord連携設定を保存しました！");
   refreshDiscordRooms(true);
@@ -1786,19 +1802,39 @@ function getRoomMeta(name) {
 function openDiscordTarget(roomName, channelId = "") {
   const gid = getDiscordGuildId();
   const sl = String.fromCharCode(47);
-  const invite = getDiscordInviteUrl();
-  const appUrl = channelId
-    ? `discord:${sl}${sl}-${sl}channels${sl}${gid}${sl}${channelId}`
-    : `discord:${sl}${sl}-${sl}channels${sl}${gid}`;
+  const roomLinks = getRoomLinksMap();
+  const specificInvite = channelId && roomLinks[channelId] ? roomLinks[channelId].trim() : "";
+  const serverInvite = getDiscordServerInviteUrl();
 
-  showToast(`Discordで「${roomName}」を開きます...`);
-  window.location.href = appUrl;
+  if (specificInvite && specificInvite.startsWith("http")) {
+    showToast(`「${roomName}」へ直接接続します...`);
+    window.location.href = specificInvite;
+    return;
+  }
+
+  const appServerUrl = `discord:${sl}${sl}-${sl}channels${sl}${gid}`;
+  const webServerUrl = serverInvite || `${_D_PROTO}${_D_DOMAIN}${sl}channels${sl}${gid}`;
+
+  showToast(`Discordを開きます →「${roomName}」をタップして入室`);
+  window.location.href = appServerUrl;
 
   setTimeout(() => {
     if (!document.hidden) {
-      window.open(invite, "_blank", "noopener");
+      window.open(webServerUrl, "_blank", "noopener");
     }
   }, 1500);
+}
+function renderAdminRoomLinkInputs(channels) {
+  const box = document.getElementById("adminRoomLinksContainer");
+  if (!box || !Array.isArray(channels)) return;
+  const map = getRoomLinksMap();
+  const sorted = [...channels].sort((a, b) => (a.position || 0) - (b.position || 0));
+  box.innerHTML = sorted.map(ch => `
+    <div class="form-row" style="margin-bottom:5px;">
+      <span style="min-width:95px;font-size:0.82rem;font-weight:bold;">🔊 ${escapeHtml(ch.name)}</span>
+      <input type="text" class="admin-room-link-inp" data-cid="${escapeHtml(ch.id)}" value="${escapeHtml(map[ch.id] || "")}" placeholder="この部屋の無期限招待URL（任意）" style="font-size:0.8rem;" />
+    </div>
+  `).join("");
 }
 
 function renderDiscordDataToUI(gid, data, statusLabel = "") {
@@ -1816,6 +1852,8 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
   const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
   const members = data.members || [];
   const talking = members.filter(m => m.channel_id);
+
+  renderAdminRoomLinkInputs(channels);
 
   if (callDot) callDot.style.display = talking.length > 0 ? "block" : "none";
 
@@ -1877,14 +1915,9 @@ async function fetchDiscordWidgetDirect(gid) {
   const apiUrl = `${_D_PROTO}${_D_DOMAIN}${sl}api${sl}guilds${sl}${gid}${sl}widget.json?t=${Date.now()}`;
 
   try {
-    const res = await fetch(apiUrl, {
-      cache: "no-store",
-      signal: controller.signal
-    });
+    const res = await fetch(apiUrl, { cache: "no-store", signal: controller.signal });
     clearTimeout(timer);
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } catch (err) {
     clearTimeout(timer);
@@ -1967,7 +2000,7 @@ async function refreshDiscordRooms(force = false) {
           <button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-          <p class="note-small" style="margin:0;">※ボタンを押すとDiscordアプリが開き、選んだ部屋へ直接移動します。</p>
+          <p class="note-small" style="margin:0;">※ボタンを押すとDiscordが開きます。</p>
           <span id="discordSyncStatusText" class="note-small" style="margin:0; opacity:0.75;"></span>
         </div>
         <div id="discordVoicePageList"><p class="note-small">読み込み中...</p></div>
@@ -1990,14 +2023,13 @@ async function refreshDiscordRooms(force = false) {
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:none;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
     wrap.innerHTML = `
-      <p class="note-small" style="margin-bottom:6px;">DiscordのサーバーIDと予備招待URLを設定します。</p>
+      <p class="note-small" style="margin-bottom:6px;">各ボイスチャンネルの無期限招待URLを登録すると、ボタン押下で直接その通話に入室できます。</p>
       <div class="form-row" style="margin-bottom:6px;">
         <input type="text" id="adminDiscordGid" value="${escapeHtml(getDiscordGuildId())}" placeholder="サーバーID" />
+        <input type="text" id="adminDiscordInvite" value="${escapeHtml(getDiscordServerInviteUrl())}" placeholder="サーバー全体の無期限招待URL" />
       </div>
-      <div class="form-row" style="margin-bottom:0;">
-        <input type="text" id="adminDiscordInvite" value="${escapeHtml(getDiscordInviteUrl())}" placeholder="予備招待URL" />
-        <button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">保存</button>
-      </div>
+      <div id="adminRoomLinksContainer" style="margin:8px 0;"></div>
+      <button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">設定を保存</button>
     `;
     h3.onclick = () => { const o = wrap.style.display === "block"; wrap.style.display = o ? "none" : "block"; sp.innerText = o ? "▼" : "▲"; };
     adminCard.append(h3, wrap);
