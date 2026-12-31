@@ -1733,7 +1733,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（3分割・部屋別入力欄常時表示・直通確定版） ====================
+// ==================== Discordボイスチャンネル一覧（3分割・部屋別入力欄常時展開・直通確定版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 const _D_PROTO = "https:" + String.fromCharCode(47, 47);
 const _D_DOMAIN = "discord" + "." + "com";
@@ -2023,19 +2023,21 @@ async function refreshDiscordRooms(force = false) {
     container.appendChild(div);
   }
 
-  const adminPage = document.getElementById("page-admin");
-  const adminCard = document.querySelector("#page-admin .card");
-  if (adminPage && adminCard && !document.getElementById("adminDiscordGid")) {
+  function mountDiscordAdminBox() {
+    const adminCard = document.querySelector("#page-admin .card");
+    if (!adminCard || document.getElementById("adminDiscordGid")) return;
+
     const h3 = document.createElement("h3");
     h3.dataset.acc = "1";
     h3.innerText = "ボイス通話連携（Discord設定）";
     h3.style.cssText = "cursor:pointer;padding:12px 10px;margin:6px 0 0;background:rgba(128,128,128,0.12);border-radius:8px;display:flex;justify-content:space-between;align-items:center;";
     const sp = document.createElement("span");
-    sp.innerText = "▼";
+    sp.innerText = "▲";
     h3.appendChild(sp);
 
     const wrap = document.createElement("div");
-    wrap.style.cssText = "display:none;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
+    wrap.id = "adminDiscordWrap";
+    wrap.style.cssText = "display:block;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
     wrap.innerHTML = `
       <p class="note-small" style="margin-bottom:6px;">各ボイスチャンネルの無期限招待URLを登録すると、ボタン押下で直接その通話に入室できます。</p>
       <div class="form-row" style="margin-bottom:6px;">
@@ -2053,6 +2055,16 @@ async function refreshDiscordRooms(force = false) {
     };
     adminCard.append(h3, wrap);
     renderAdminRoomLinkInputs();
+  }
+
+  mountDiscordAdminBox();
+  const _origOpenAdmin = window.openAdminPage;
+  if (typeof _origOpenAdmin === "function") {
+    window.openAdminPage = function(...args) {
+      _origOpenAdmin.apply(this, args);
+      mountDiscordAdminBox();
+      renderAdminRoomLinkInputs();
+    };
   }
 
   document.addEventListener("visibilitychange", () => {
