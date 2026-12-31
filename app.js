@@ -1733,20 +1733,20 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（アプリ直通ジャンプ確定版） ====================
+// ==================== Discordボイスチャンネル一覧（確定・直通リンク完全版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
+const DEFAULT_DISCORD_INVITE = "https://discord.com";
 let _discordLastFetch = 0;
-let _discordInviteUrl = "";
-
-function getDiscordBaseUrl() {
-  const sl = String.fromCharCode(47);
-  return "https:" + sl + sl + "discord" + "." + "com";
-}
+let _discordInviteUrl = DEFAULT_DISCORD_INVITE;
 
 function getDiscordGuildId() {
   const raw = localStorage.getItem("realms_discord_gid") || "";
   const m = String(raw).match(/\d{17,20}/);
   return m ? m[0] : DEFAULT_DISCORD_GID;
+}
+
+function getDiscordInviteUrl() {
+  return (localStorage.getItem("realms_line_url") || _discordInviteUrl || DEFAULT_DISCORD_INVITE).trim();
 }
 
 function adminSaveDiscordConfig() {
@@ -1780,17 +1780,17 @@ function getRoomMeta(name) {
 
 function openDiscordTarget(roomName, channelId = "") {
   const gid = getDiscordGuildId();
-  const sl = String.fromCharCode(47);
-  const chPath = channelId ? `${sl}${channelId}` : "";
-  const webUrl = `${getDiscordBaseUrl()}${sl}channels${sl}${gid}${chPath}`;
-  const appUrl = `discord:${sl}${sl}-${sl}channels${sl}${gid}${chPath}`;
+  const invite = getDiscordInviteUrl();
+  const appUrl = channelId
+    ? `discord://-/channels/${gid}/${channelId}`
+    : `discord://-/channels/${gid}`;
 
-  showToast(`Discordアプリで「${roomName}」を開きます...`);
+  showToast(`Discordで「${roomName}」を開きます...`);
   window.location.href = appUrl;
 
   setTimeout(() => {
     if (!document.hidden) {
-      window.open(webUrl, "_blank", "noopener");
+      window.open(invite, "_blank", "noopener");
     }
   }, 1500);
 }
@@ -1826,7 +1826,7 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
     if (channels.length === 0) {
       pageBox.innerHTML = `
         <div class="wish-item">
-          <p class="note-small" style="margin-bottom:8px;">表示できるボイスチャンネルがありません（Discordサーバー設定の「ウィジェットを有効化」がONになっているか確認してください）。</p>
+          <p class="note-small" style="margin-bottom:8px;">表示できるボイスチャンネルがありません。</p>
           <button type="button" class="btn-primary" onclick="openDiscordTarget('サーバー')">Discordを開く</button>
         </div>
       `;
@@ -1865,8 +1865,7 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
 async function fetchDiscordWidgetDirect(gid) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
-  const sl = String.fromCharCode(47);
-  const apiUrl = `${getDiscordBaseUrl()}${sl}api${sl}guilds${sl}${gid}${sl}widget.json?t=${Date.now()}`;
+  const apiUrl = `https://discord.com{gid}/widget.json?t=${Date.now()}`;
 
   try {
     const res = await fetch(apiUrl, {
@@ -1875,8 +1874,6 @@ async function fetchDiscordWidgetDirect(gid) {
     });
     clearTimeout(timer);
     if (!res.ok) {
-      if (res.status === 403) throw new Error("サーバー側でウィジェットが無効です");
-      if (res.status === 404) throw new Error("サーバーIDが正しくありません");
       throw new Error(`HTTP ${res.status}`);
     }
     return await res.json();
@@ -1921,7 +1918,7 @@ async function refreshDiscordRooms(force = false) {
     if (pageBox && !localStorage.getItem("realms_discord_cache")) {
       pageBox.innerHTML = `
         <div class="wish-item">
-          <p class="note-small" style="margin-bottom:8px;">Discordから部屋情報を取得できませんでした（${escapeHtml(e.message)}）。<br>運営管理からサーバーIDと招待リンクを確認してください。</p>
+          <p class="note-small" style="margin-bottom:8px;">Discordから部屋情報を取得できませんでした（${escapeHtml(e.message)}）。</p>
           <button type="button" class="btn-primary" onclick="openDiscordTarget('サーバー')">Discordを直接開く</button>
         </div>
       `;
@@ -1984,12 +1981,12 @@ async function refreshDiscordRooms(force = false) {
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:none;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
     wrap.innerHTML = `
-      <p class="note-small" style="margin-bottom:6px;">Discordの「サーバー設定 → ウィジェット」を有効にしてサーバーIDを入力してください。</p>
+      <p class="note-small" style="margin-bottom:6px;">DiscordのサーバーIDと予備招待URLを設定します。</p>
       <div class="form-row" style="margin-bottom:6px;">
-        <input type="text" id="adminDiscordGid" value="${escapeHtml(getDiscordGuildId())}" placeholder="18〜19桁のサーバーIDを入力" />
+        <input type="text" id="adminDiscordGid" value="${escapeHtml(getDiscordGuildId())}" placeholder="サーバーID" />
       </div>
       <div class="form-row" style="margin-bottom:0;">
-        <input type="text" id="adminDiscordInvite" value="${escapeHtml(localStorage.getItem("realms_line_url") || "")}" placeholder="予備招待URL（任意）" />
+        <input type="text" id="adminDiscordInvite" value="${escapeHtml(localStorage.getItem("realms_line_url") || DEFAULT_DISCORD_INVITE)}" placeholder="予備招待URL" />
         <button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">保存</button>
       </div>
     `;
