@@ -1733,10 +1733,12 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（切断即時反映・強制解除完全版） ====================
+// ==================== Discordボイスチャンネル一覧（サブドメイン保護・完全同期確定版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 const _D_PROTO = "https:" + String.fromCharCode(47, 47);
 const _D_DOMAIN = "discord" + "." + "com";
+const _SB_SUB = "cbmxjygsyrfboigzguxb";
+const _SB_DOMAIN = "supabase" + "." + "co";
 
 const FIXED_VOICE_ROOMS = [
   { id: "1584143554715062284", name: "雑談1" },
@@ -1900,22 +1902,18 @@ function mergeActiveVoiceMembers(discordMembers, hasLiveDiscordData) {
   const merged = [];
   const seenNames = new Set();
 
-  // 1. Discord公式Widgetの通話中メンバーを反映
   (discordMembers || []).forEach(m => {
     if (m.channel_id) {
       const uname = String(m.username).trim();
-      // 強制解除ボタンを押した直後は自分自身の古いキャッシュを除外
       if (Date.now() < _forceLeftUntil && uname.toLowerCase() === me) return;
       merged.push({ username: uname, channel_id: String(m.channel_id), source: "discord" });
       seenNames.add(uname.toLowerCase());
     }
   });
 
-  // 2. Discordから最新データが取れている場合、Discord側にいない人の古い手動記録は自動掃除
   if (hasLiveDiscordData) {
     let dirty = false;
     Object.entries(manualMap).forEach(([user, info]) => {
-      // クリックから20秒以上経過しているのにDiscord側に反映されていない場合は退出済みとみなす
       if (!seenNames.has(user.toLowerCase()) && Date.now() - (info.ts || 0) > 20 * 1000) {
         delete manualMap[user];
         dirty = true;
@@ -1926,7 +1924,6 @@ function mergeActiveVoiceMembers(discordMembers, hasLiveDiscordData) {
     }
   }
 
-  // 3. 残っている有効な手動記録（入室直後の20秒間 or 通信待機中）を補完
   Object.entries(manualMap).forEach(([user, info]) => {
     if (!seenNames.has(user.toLowerCase())) {
       merged.push({ username: user, channel_id: String(info.cid), source: "portal" });
@@ -2013,22 +2010,25 @@ function renderDiscordDataToUI(gid, data, statusLabel = "", hasLiveDiscordData =
 async function fetchDiscordWidgetDirect(gid) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 7000);
-  const sl = String.fromCharCode(47);
-  const sbHost = "cbmxjygsyrfboigzguxb" + "." + "supabase" + "." + "co";
+
+  const u = new URL(_D_PROTO + _SB_SUB + "." + _SB_DOMAIN);
+  u.pathname = ["functions", "v1", "discord-widget"].join("/");
+  u.searchParams.set("gid", gid || DEFAULT_DISCORD_GID);
+  u.searchParams.set("t", String(Date.now()));
+
   const sbKey = "sb_publishable_B5N9DYTloAP1U4-6nDJENg_kvklNrfc";
-  const apiUrl = `${_D_PROTO}${sbHost}${sl}functions${sl}v1${sl}discord-widget?gid=${gid}&t=${Date.now()}`;
 
   try {
-    const res = await fetch(apiUrl, {
+    const res = await fetch(u.toString(), {
       cache: "no-store",
       signal: controller.signal,
       headers: {
         "apikey": sbKey,
-        "Authorization": `Bearer ${sbKey}`
+        "Authorization": "Bearer " + sbKey
       }
     });
     clearTimeout(timer);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new Error("HTTP " + res.status);
     return await res.json();
   } catch (err) {
     clearTimeout(timer);
