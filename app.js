@@ -1733,7 +1733,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（Supabase Edge Function認証直結・完全同期版） ====================
+// ==================== Discordボイスチャンネル一覧（切断即時反映・強制解除完全版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 const _D_PROTO = "https:" + String.fromCharCode(47, 47);
 const _D_DOMAIN = "discord" + "." + "com";
@@ -1752,6 +1752,7 @@ const FIXED_VOICE_ROOMS = [
 
 let _discordLastFetch = 0;
 let _discordInviteUrl = "";
+let _forceLeftUntil = 0;
 
 function getDiscordGuildId() {
   const raw = localStorage.getItem("realms_discord_gid") || "";
@@ -1773,7 +1774,7 @@ function getManualVoiceMap() {
     const now = Date.now();
     const clean = {};
     Object.entries(raw).forEach(([user, info]) => {
-      if (info && info.cid && now - (info.ts || 0) < 3 * 60 * 60 * 1000) {
+      if (info && info.cid && now - (info.ts || 0) < 60 * 60 * 1000) {
         clean[user] = info;
       }
     });
@@ -1784,18 +1785,22 @@ function getManualVoiceMap() {
 }
 
 function setManualVoiceState(cid, roomName) {
-  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const me = ((typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト").trim();
   const map = getManualVoiceMap();
   if (!cid) {
     delete map[me];
+    delete map["ゲスト"];
   } else {
+    _forceLeftUntil = 0;
     map[me] = { cid, roomName, ts: Date.now() };
   }
   localStorage.setItem("realms_voice_manual", JSON.stringify(map));
 }
 
 function leaveManualVoice() {
+  _forceLeftUntil = Date.now() + 90 * 1000;
   setManualVoiceState("", "");
+  localStorage.removeItem("realms_discord_cache");
   showToast("通話中表示を解除しました");
   refreshDiscordRooms(true);
 }
@@ -1889,18 +1894,39 @@ function renderAdminRoomLinkInputs(channels) {
   `).join("");
 }
 
-function mergeActiveVoiceMembers(discordMembers) {
+function mergeActiveVoiceMembers(discordMembers, hasLiveDiscordData) {
+  const me = ((typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト").trim().toLowerCase();
   const manualMap = getManualVoiceMap();
   const merged = [];
   const seenNames = new Set();
 
+  // 1. Discord公式Widgetの通話中メンバーを反映
   (discordMembers || []).forEach(m => {
     if (m.channel_id) {
-      merged.push({ username: m.username, channel_id: String(m.channel_id), source: "discord" });
-      seenNames.add(String(m.username).toLowerCase());
+      const uname = String(m.username).trim();
+      // 強制解除ボタンを押した直後は自分自身の古いキャッシュを除外
+      if (Date.now() < _forceLeftUntil && uname.toLowerCase() === me) return;
+      merged.push({ username: uname, channel_id: String(m.channel_id), source: "discord" });
+      seenNames.add(uname.toLowerCase());
     }
   });
 
+  // 2. Discordから最新データが取れている場合、Discord側にいない人の古い手動記録は自動掃除
+  if (hasLiveDiscordData) {
+    let dirty = false;
+    Object.entries(manualMap).forEach(([user, info]) => {
+      // クリックから20秒以上経過しているのにDiscord側に反映されていない場合は退出済みとみなす
+      if (!seenNames.has(user.toLowerCase()) && Date.now() - (info.ts || 0) > 20 * 1000) {
+        delete manualMap[user];
+        dirty = true;
+      }
+    });
+    if (dirty) {
+      localStorage.setItem("realms_voice_manual", JSON.stringify(manualMap));
+    }
+  }
+
+  // 3. 残っている有効な手動記録（入室直後の20秒間 or 通信待機中）を補完
   Object.entries(manualMap).forEach(([user, info]) => {
     if (!seenNames.has(user.toLowerCase())) {
       merged.push({ username: user, channel_id: String(info.cid), source: "portal" });
@@ -1910,7 +1936,7 @@ function mergeActiveVoiceMembers(discordMembers) {
   return merged;
 }
 
-function renderDiscordDataToUI(gid, data, statusLabel = "") {
+function renderDiscordDataToUI(gid, data, statusLabel = "", hasLiveDiscordData = false) {
   if (data && data.instant_invite && data.instant_invite.startsWith("http")) {
     _discordInviteUrl = data.instant_invite;
   }
@@ -1919,7 +1945,6 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
   const topBar = document.getElementById("topVoiceSlimBar");
   const callDot = document.getElementById("voiceCallRedDot");
   const syncStat = document.getElementById("discordSyncStatusText");
-  const leaveBtn = document.getElementById("btnLeaveVoiceStatus");
 
   if (syncStat && statusLabel) syncStat.innerText = statusLabel;
 
@@ -1927,14 +1952,8 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
     ? data.channels
     : FIXED_VOICE_ROOMS;
   const channels = [...rawChannels].sort((a, b) => (a.position || 0) - (b.position || 0));
-  const talking = mergeActiveVoiceMembers(data?.members || []);
+  const talking = mergeActiveVoiceMembers(data?.members || [], hasLiveDiscordData);
   const onlineOnly = (data?.members || []).filter(m => !m.channel_id);
-
-  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
-  const manualMap = getManualVoiceMap();
-  if (leaveBtn) {
-    leaveBtn.style.display = manualMap[me] ? "inline-block" : "none";
-  }
 
   renderAdminRoomLinkInputs(channels);
 
@@ -2030,12 +2049,12 @@ async function refreshDiscordRooms(force = false) {
   }
 
   if (!_discordLastFetch) {
-    renderDiscordDataToUI(gid, cachedData || { channels: FIXED_VOICE_ROOMS, members: [] }, cachedData ? "更新中..." : "初期表示");
+    renderDiscordDataToUI(gid, cachedData || { channels: FIXED_VOICE_ROOMS, members: [] }, cachedData ? "更新中..." : "初期表示", false);
   }
 
   const now = Date.now();
   if (!force && now - _discordLastFetch < 5000) {
-    if (cachedData) renderDiscordDataToUI(gid, cachedData);
+    if (cachedData) renderDiscordDataToUI(gid, cachedData, "", false);
     return;
   }
   _discordLastFetch = now;
@@ -2046,10 +2065,10 @@ async function refreshDiscordRooms(force = false) {
       localStorage.setItem("realms_discord_cache", JSON.stringify(data));
       const d = new Date();
       const timeStr = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
-      renderDiscordDataToUI(gid, data, `最終同期: ${timeStr}`);
+      renderDiscordDataToUI(gid, data, `最終同期: ${timeStr}`, true);
     }
   } catch (e) {
-    renderDiscordDataToUI(gid, cachedData || { channels: FIXED_VOICE_ROOMS, members: [] }, `待機中（${e.message}）`);
+    renderDiscordDataToUI(gid, cachedData || { channels: FIXED_VOICE_ROOMS, members: [] }, `待機中（${e.message}）`, false);
   }
 }
 
@@ -2083,12 +2102,12 @@ async function refreshDiscordRooms(force = false) {
         <div class="card-head">
           <h2>ボイス通話ルーム一覧</h2>
           <div style="display:flex;gap:6px;">
-            <button type="button" id="btnLeaveVoiceStatus" class="btn-del" style="display:none;" onclick="leaveManualVoice()">通話表示を解除</button>
+            <button type="button" id="btnLeaveVoiceStatus" class="btn-del" onclick="leaveManualVoice()">通話表示を解除</button>
             <button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button>
           </div>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-          <p class="note-small" style="margin:0;">※「参加する」でDiscordへ直通し、入室メンバーも一覧に表示されます。</p>
+          <p class="note-small" style="margin:0;">※Discordでの入室・切断に合わせて自動更新されます。</p>
           <span id="discordSyncStatusText" class="note-small" style="margin:0; opacity:0.75;"></span>
         </div>
         <div id="discordVoicePageList"><p class="note-small">読み込み中...</p></div>
