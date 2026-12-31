@@ -1733,7 +1733,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（公式Widget API直結＋招待リンク確定版） ====================
+// ==================== Discordボイスチャンネル一覧（アプリ直通ジャンプ確定版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 let _discordLastFetch = 0;
 let _discordInviteUrl = "";
@@ -1747,10 +1747,6 @@ function getDiscordGuildId() {
   const raw = localStorage.getItem("realms_discord_gid") || "";
   const m = String(raw).match(/\d{17,20}/);
   return m ? m[0] : DEFAULT_DISCORD_GID;
-}
-
-function getDiscordInviteUrl() {
-  return (localStorage.getItem("realms_line_url") || _discordInviteUrl || "").trim();
 }
 
 function adminSaveDiscordConfig() {
@@ -1784,14 +1780,19 @@ function getRoomMeta(name) {
 
 function openDiscordTarget(roomName, channelId = "") {
   const gid = getDiscordGuildId();
-  const invite = getDiscordInviteUrl();
   const sl = String.fromCharCode(47);
   const chPath = channelId ? `${sl}${channelId}` : "";
-  const fallbackUrl = `${getDiscordBaseUrl()}${sl}channels${sl}${gid}${chPath}`;
-  const targetUrl = invite || fallbackUrl;
+  const webUrl = `${getDiscordBaseUrl()}${sl}channels${sl}${gid}${chPath}`;
+  const appUrl = `discord:${sl}${sl}-${sl}channels${sl}${gid}${chPath}`;
 
-  showToast(`Discordを開きます →「${roomName}」を選んで入室してください`);
-  window.open(targetUrl, "_blank", "noopener");
+  showToast(`Discordアプリで「${roomName}」を開きます...`);
+  window.location.href = appUrl;
+
+  setTimeout(() => {
+    if (!document.hidden) {
+      window.open(webUrl, "_blank", "noopener");
+    }
+  }, 1500);
 }
 
 function renderDiscordDataToUI(gid, data, statusLabel = "") {
@@ -1960,7 +1961,7 @@ async function refreshDiscordRooms(force = false) {
           <button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-          <p class="note-small" style="margin:0;">※ボタンを押すとDiscordが開きます。一覧から希望の部屋を選んで入室してください。</p>
+          <p class="note-small" style="margin:0;">※ボタンを押すとDiscordアプリが開き、選んだ部屋へ直接移動します。</p>
           <span id="discordSyncStatusText" class="note-small" style="margin:0; opacity:0.75;"></span>
         </div>
         <div id="discordVoicePageList"><p class="note-small">読み込み中...</p></div>
@@ -1983,12 +1984,12 @@ async function refreshDiscordRooms(force = false) {
     const wrap = document.createElement("div");
     wrap.style.cssText = "display:none;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
     wrap.innerHTML = `
-      <p class="note-small" style="margin-bottom:6px;">1. Discordの「サーバー設定 → ウィジェット」を有効にしてサーバーIDを入力してください。<br>2. 飛べない場合は、無期限の招待URLも登録しておくと確実に入室できます。</p>
+      <p class="note-small" style="margin-bottom:6px;">Discordの「サーバー設定 → ウィジェット」を有効にしてサーバーIDを入力してください。</p>
       <div class="form-row" style="margin-bottom:6px;">
         <input type="text" id="adminDiscordGid" value="${escapeHtml(getDiscordGuildId())}" placeholder="18〜19桁のサーバーIDを入力" />
       </div>
       <div class="form-row" style="margin-bottom:0;">
-        <input type="text" id="adminDiscordInvite" value="${escapeHtml(localStorage.getItem("realms_line_url") || "")}" placeholder="招待URL（discord.gg/...）" />
+        <input type="text" id="adminDiscordInvite" value="${escapeHtml(localStorage.getItem("realms_line_url") || "")}" placeholder="予備招待URL（任意）" />
         <button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">保存</button>
       </div>
     `;
