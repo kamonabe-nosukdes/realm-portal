@@ -1733,7 +1733,7 @@ function delGachaItem(i) {
   }
 })();
 
-// ==================== Discordボイスチャンネル一覧（3分割・部屋別入力欄常時展開・直通確定版） ====================
+// ==================== Discordボイスチャンネル一覧（通話中メンバー完全表示版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 const _D_PROTO = "https:" + String.fromCharCode(47, 47);
 const _D_DOMAIN = "discord" + "." + "com";
@@ -1765,6 +1765,40 @@ function getRoomLinksMap() {
   } catch (e) {
     return {};
   }
+}
+
+function getManualVoiceMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("realms_voice_manual") || "{}");
+    const now = Date.now();
+    const clean = {};
+    Object.entries(raw).forEach(([user, info]) => {
+      // 3時間以内の入室記録を有効とする
+      if (info && info.cid && now - (info.ts || 0) < 3 * 60 * 60 * 1000) {
+        clean[user] = info;
+      }
+    });
+    return clean;
+  } catch (e) {
+    return {};
+  }
+}
+
+function setManualVoiceState(cid, roomName) {
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const map = getManualVoiceMap();
+  if (!cid) {
+    delete map[me];
+  } else {
+    map[me] = { cid, roomName, ts: Date.now() };
+  }
+  localStorage.setItem("realms_voice_manual", JSON.stringify(map));
+}
+
+function leaveManualVoice() {
+  setManualVoiceState("", "");
+  showToast("通話中表示を解除しました");
+  refreshDiscordRooms(true);
 }
 
 function getDiscordServerInviteUrl() {
@@ -1818,6 +1852,10 @@ function openDiscordTarget(roomName, channelId = "") {
   const specificInvite = channelId && roomLinks[channelId] ? roomLinks[channelId].trim() : "";
   const serverInvite = getDiscordServerInviteUrl();
 
+  if (channelId) {
+    setManualVoiceState(channelId, roomName);
+  }
+
   if (specificInvite && specificInvite.startsWith("http")) {
     showToast(`「${roomName}」へ直接接続します...`);
     window.location.href = specificInvite;
@@ -1851,6 +1889,29 @@ function renderAdminRoomLinkInputs(channels) {
   `).join("");
 }
 
+function mergeActiveVoiceMembers(channels, discordMembers) {
+  const manualMap = getManualVoiceMap();
+  const merged = [];
+  const seenNames = new Set();
+
+  // 1. Discord公式Widgetから取得できた通話中メンバーを優先登録
+  (discordMembers || []).forEach(m => {
+    if (m.channel_id) {
+      merged.push({ username: m.username, channel_id: m.channel_id, source: "discord" });
+      seenNames.add(String(m.username).toLowerCase());
+    }
+  });
+
+  // 2. ポータルから入室したメンバーを補完（Discord側で非表示設定の人もカバー）
+  Object.entries(manualMap).forEach(([user, info]) => {
+    if (!seenNames.has(user.toLowerCase())) {
+      merged.push({ username: user, channel_id: info.cid, source: "portal" });
+    }
+  });
+
+  return merged;
+}
+
 function renderDiscordDataToUI(gid, data, statusLabel = "") {
   if (data && data.instant_invite && data.instant_invite.startsWith("http")) {
     _discordInviteUrl = data.instant_invite;
@@ -1860,12 +1921,19 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
   const topBar = document.getElementById("topVoiceSlimBar");
   const callDot = document.getElementById("voiceCallRedDot");
   const syncStat = document.getElementById("discordSyncStatusText");
+  const leaveBtn = document.getElementById("btnLeaveVoiceStatus");
 
   if (syncStat && statusLabel) syncStat.innerText = statusLabel;
 
   const channels = [...(data.channels || [])].sort((a, b) => (a.position || 0) - (b.position || 0));
-  const members = data.members || [];
-  const talking = members.filter(m => m.channel_id);
+  const talking = mergeActiveVoiceMembers(channels, data.members || []);
+  const onlineOnly = (data.members || []).filter(m => !m.channel_id);
+
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const manualMap = getManualVoiceMap();
+  if (leaveBtn) {
+    leaveBtn.style.display = manualMap[me] ? "inline-block" : "none";
+  }
 
   renderAdminRoomLinkInputs(channels);
 
@@ -1898,14 +1966,14 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
         groups[meta.cat].push({ ch, meta });
       });
 
-      pageBox.innerHTML = Object.entries(groups).map(([catTitle, items]) => `
+      const roomsHtml = Object.entries(groups).map(([catTitle, items]) => `
         <h3 style="margin:12px 0 6px; font-size:0.95rem;">${escapeHtml(catTitle)}</h3>
         ${items.map(({ ch, meta }) => {
-          const inRoom = members.filter(m => m.channel_id === ch.id);
+          const inRoom = talking.filter(m => m.channel_id === ch.id);
           const isFull = meta.limit > 0 && inRoom.length >= meta.limit;
           const countTxt = meta.limit > 0 ? `${inRoom.length}/${meta.limit}人` : `${inRoom.length}人`;
           const userBadges = inRoom.length
-            ? inRoom.map(m => `<span class="tag" style="margin-right:4px;">${escapeHtml(m.username)}</span>`).join("")
+            ? inRoom.map(m => `<span class="tag" style="margin-right:4px;background:rgba(76,175,80,0.2);border:1px solid #4caf50;">🟢 ${escapeHtml(m.username)}</span>`).join("")
             : `<span class="note-small" style="margin:0;">${meta.note ? escapeHtml(meta.note) : "空き（通話なし）"}</span>`;
           const safeRoomName = escapeHtml(ch.name).replace(/'/g, "\\'");
           return `
@@ -1919,6 +1987,15 @@ function renderDiscordDataToUI(gid, data, statusLabel = "") {
           `;
         }).join("")}
       `).join("");
+
+      const onlineBoxHtml = onlineOnly.length > 0 ? `
+        <div class="wish-item" style="margin-top:12px;">
+          <div style="font-size:0.82rem;font-weight:bold;margin-bottom:4px;">Discord待機中（オンライン）</div>
+          <div>${onlineOnly.map(m => `<span class="tag" style="margin-right:4px;">${escapeHtml(m.username)}</span>`).join("")}</div>
+        </div>
+      ` : "";
+
+      pageBox.innerHTML = roomsHtml + onlineBoxHtml;
     }
   }
 }
@@ -2011,10 +2088,13 @@ async function refreshDiscordRooms(force = false) {
       <div class="card">
         <div class="card-head">
           <h2>ボイス通話ルーム一覧</h2>
-          <button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button>
+          <div style="display:flex;gap:6px;">
+            <button type="button" id="btnLeaveVoiceStatus" class="btn-del" style="display:none;" onclick="leaveManualVoice()">通話表示を解除</button>
+            <button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button>
+          </div>
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-          <p class="note-small" style="margin:0;">※ボタンを押すとDiscordが開きます。</p>
+          <p class="note-small" style="margin:0;">※「参加する」でDiscordへ直通し、入室メンバーも一覧に表示されます。</p>
           <span id="discordSyncStatusText" class="note-small" style="margin:0; opacity:0.75;"></span>
         </div>
         <div id="discordVoicePageList"><p class="note-small">読み込み中...</p></div>
