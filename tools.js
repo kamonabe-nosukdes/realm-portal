@@ -2022,4 +2022,64 @@ function adminResetMyXpData(targetType) {
   }
 })();
 
+// ==================== 経験値バー 強制生成・表示保証パッチ ====================
+(function forceShowPortalXpBar() {
+  function ensureAndDrawXpBar() {
+    const homePage = document.getElementById("page-home");
+    if (!homePage) return;
+
+    // 1. バーの枠（#mcXpBarContainer）が無ければホーム一番上に強制作成
+    let barWrap = document.getElementById("mcXpBarContainer");
+    if (!barWrap) {
+      barWrap = document.createElement("div");
+      barWrap.id = "mcXpBarContainer";
+      barWrap.className = "card";
+      homePage.insertBefore(barWrap, homePage.firstChild);
+    }
+
+    // 2. 非表示設定になっていない限り必ず描画
+    const showSetting = localStorage.getItem("realms_show_xp_bar") !== "off";
+    if (!showSetting) {
+      barWrap.style.display = "none";
+      return;
+    }
+
+    const xp = parseInt(localStorage.getItem("realms_portal_xp") || "15", 10) || 15;
+    const lv = Math.floor(xp / 100) + 1;
+    const pct = xp % 100;
+    const remain = 100 - pct;
+    const name = localStorage.getItem("realms_player_name") || "ゲスト";
+    const isMc = document.body.classList.contains("mc-theme");
+
+    barWrap.style.display = "block";
+    if (isMc) {
+      barWrap.style.cssText = "padding:8px 12px;margin-bottom:10px;display:block;";
+      barWrap.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;margin-bottom:4px;">
+          <strong>${name}</strong>
+          <span style="color:#7cfc00;font-weight:bold;">Lv.${lv} (${pct}/100 XP)</span>
+        </div>
+        <div style="height:8px;background:#1b1b1b;border:2px solid #3c3c3c;border-radius:2px;overflow:hidden;">
+          <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);transition:width 0.3s ease;"></div>
+        </div>
+      `;
+    } else {
+      barWrap.style.cssText = "padding:9px 14px;margin-bottom:10px;display:block;";
+      barWrap.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;margin-bottom:5px;">
+          <span style="font-weight:bold;">${name} <span class="tag" style="margin-left:4px;font-size:0.72rem;padding:1px 7px;">Lv.${lv}</span></span>
+          <span class="note-small" style="margin:0;font-size:0.75rem;">${pct} / 100 XP（次まであと ${remain}）</span>
+        </div>
+        <div style="height:6px;background:rgba(128,128,128,0.22);border-radius:999px;overflow:hidden;">
+          <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#10b981,#34d399);border-radius:999px;transition:width 0.3s ease;"></div>
+        </div>
+      `;
+    }
+  }
+
+  window.renderMcXpBar = ensureAndDrawXpBar;
+  ensureAndDrawXpBar();
+  setTimeout(ensureAndDrawXpBar, 500);
+  setTimeout(ensureAndDrawXpBar, 1500);
+})();
 
