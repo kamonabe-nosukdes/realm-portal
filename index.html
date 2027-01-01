@@ -1159,9 +1159,15 @@
 
 <div id="toast" class="toast"></div>
 
-<script src="app.js?v=20270101a"></script>
-<script src="tools.js?v=20270101a"></script>
-<script src="sync.js?v=20270101a"></script>
+<script>
+  (function() {
+    var v = Math.floor(Date.now() / 60000);
+    var files = ["app.js", "tools.js", "sync.js"];
+    for (var i = 0; i < files.length; i++) {
+      document.write('<script src="' + files[i] + '?v=' + v + '"><\/script>');
+    }
+  })();
+</script>
 
 </body>
 </html>
