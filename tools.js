@@ -1488,3 +1488,538 @@ function buildAdminTabMenuUI() {
 
   if (typeof window.renderMembers === "function") window.renderMembers();
 })();
+
+function getBadgeVisualStyle(tierId) {
+  const id = String(tierId || "");
+  if (id.startsWith("coal")) {
+    return "background:#1f2328;color:#ffffff;border:1.5px solid #57606a;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.6);";
+  }
+  if (id.startsWith("copper")) {
+    return "background:#d96b27;color:#ffffff;border:1.5px solid #f59e0b;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
+  }
+  if (id.startsWith("iron")) {
+    return "background:#e2e8f0;color:#1e293b;border:1.5px solid #94a3b8;font-weight:bold;";
+  }
+  if (id.startsWith("gold")) {
+    return "background:#facc15;color:#1c1917;border:1.5px solid #ca8a04;font-weight:bold;";
+  }
+  if (id.startsWith("rs")) {
+    return "background:#dc2626;color:#ffffff;border:1.5px solid #f87171;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
+  }
+  if (id.startsWith("lapis")) {
+    return "background:#2563eb;color:#ffffff;border:1.5px solid #60a5fa;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
+  }
+  if (id.startsWith("dia")) {
+    return "background:#06b6d4;color:#082f49;border:1.5px solid #67e8f9;font-weight:bold;";
+  }
+  if (id === "netherite") {
+    return "background:#7e22ce;color:#ffffff;border:1.5px solid #d8b4fe;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.5);";
+  }
+  return "background:rgba(128,128,128,0.25);font-weight:bold;";
+}
+
+window.renderMyBadgeSelector = function() {
+  const wrap = document.getElementById("myGrantedBadgesContainer");
+  if (!wrap) return;
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const mine = typeof getGrantedBadges === "function" ? getGrantedBadges().filter(b => b.holder === me) : [];
+
+  if (mine.length === 0) {
+    wrap.innerHTML = `<p class="note-small">現在持っている特別バッジはありません（イベント優勝やギネス記録で管理者から授与されます）。</p>`;
+    return;
+  }
+
+  wrap.innerHTML = `
+    <div class="chip-group">
+      <div class="chip${myMcBadge === "none" ? " selected" : ""}" onclick="selectMyMcBadge('none')">なし</div>
+      ${mine.map(b => `
+        <div class="chip${myMcBadge === b.id ? " selected" : ""}" style="${getBadgeVisualStyle(b.tierId)}" onclick="selectMyMcBadge('${b.id}')">${escapeHtml(formatBadgeText(b))}</div>
+      `).join("")}
+    </div>
+  `;
+};
+
+window.renderAdminBadgeManager = function() {
+  const wrap = document.getElementById("adminBadgeManagerBox");
+  if (!wrap) return;
+  const list = typeof getGrantedBadges === "function" ? getGrantedBadges() : [];
+
+  const sel = document.getElementById("adminBadgeMemberSel");
+  if (sel && typeof members !== "undefined" && Array.isArray(members)) {
+    const curVal = sel.value;
+    sel.innerHTML = `<option value="">-- メンバーを選択 --</option>` + members.map(m => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join("");
+    if (curVal) sel.value = curVal;
+  }
+
+  wrap.innerHTML = list.length === 0
+    ? `<p class="note-small">まだ授与された特別バッジはありません。</p>`
+    : list.map(b => `
+      <div class="wish-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;padding:8px 10px;flex-wrap:wrap;">
+        <div>
+          <span class="tag" style="${getBadgeVisualStyle(b.tierId)}">${escapeHtml(b.icon)} ${escapeHtml(b.catLabel)} / ${escapeHtml(b.tierLabel)}</span>
+          <strong style="margin-left:4px;">${escapeHtml(b.title)}</strong>
+          <div class="note-small" style="margin:3px 0 0;">授与先: <strong>${escapeHtml(b.holder)}</strong> (${escapeHtml(b.date)})</div>
+        </div>
+        <div style="display:flex;gap:4px;align-items:center;">
+          ${b.tierId === "netherite" ? `
+            <input type="number" id="bdgRateInp-${b.id}" value="${b.rate || 1000}" style="width:76px;padding:4px 6px;font-size:0.8rem;" />
+            <button type="button" class="btn-sub" style="padding:4px 8px;font-size:0.76rem;" onclick="adminUpdateBadgeRate('${b.id}')">レート更新</button>
+          ` : ""}
+          <button type="button" class="btn-del" onclick="adminRevokeBadge('${b.id}')">取消</button>
+        </div>
+      </div>
+    `).join("");
+};
+
+(function hookBadgeColorsAndXpSettings() {
+  const _prevRenderMembers = window.renderMembers;
+  if (typeof _prevRenderMembers === "function") {
+    window.renderMembers = function(...args) {
+      _prevRenderMembers.apply(this, args);
+      const grid = document.getElementById("memberGrid");
+      if (!grid) return;
+      const allBadges = typeof getGrantedBadges === "function" ? getGrantedBadges() : [];
+      grid.querySelectorAll(".member-card").forEach(card => {
+        card.querySelector(".member-badges-row")?.remove();
+        const nameEl = card.querySelector("strong");
+        if (!nameEl) return;
+        const mName = nameEl.innerText.trim();
+        const hisBadges = allBadges.filter(b => b.holder === mName);
+        if (hisBadges.length > 0) {
+          const row = document.createElement("div");
+          row.className = "member-badges-row";
+          row.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(128,128,128,0.28);";
+          row.innerHTML = hisBadges.map(b => {
+            const txt = typeof formatBadgeText === "function" ? formatBadgeText(b) : `${b.icon} ${b.title}`;
+            return `<span class="tag" style="${getBadgeVisualStyle(b.tierId)}font-size:0.74rem;padding:2px 7px;">${escapeHtml(txt)}</span>`;
+          }).join("");
+          card.appendChild(row);
+        }
+      });
+    };
+  }
+
+  const mcBtn = document.getElementById("btnToggleMcUi");
+  if (mcBtn && mcBtn.parentElement && !document.getElementById("btnToggleXpBar")) {
+    const xpBtn = document.createElement("button");
+    xpBtn.type = "button";
+    xpBtn.id = "btnToggleXpBar";
+    xpBtn.className = "btn-sub";
+    xpBtn.innerText = `経験値バー表示：現在 ${showXpBarSetting ? "ON（表示）" : "OFF（非表示）"}`;
+    xpBtn.onclick = toggleXpBarVisibility;
+    mcBtn.parentElement.appendChild(xpBtn);
+  }
+
+  if (typeof window.renderMcXpBar === "function") window.renderMcXpBar();
+  if (typeof window.renderMyBadgeSelector === "function") window.renderMyBadgeSelector();
+  if (typeof window.renderAdminBadgeManager === "function") window.renderAdminBadgeManager();
+  if (typeof window.renderMembers === "function") window.renderMembers();
+})();
+
+// ==================== バッジ集約表示・自動反映・XP連動システム ====================
+const BADGE_TIER_ORDER = [
+  "coal1", "coal2", "coal3",
+  "copper1", "copper2", "copper3",
+  "iron1", "iron2", "iron3",
+  "gold1", "gold2", "gold3",
+  "rs1", "rs2", "rs3",
+  "lapis1", "lapis2", "lapis3", "lapis4", "lapis5",
+  "dia1", "dia2", "dia3", "dia4", "dia5",
+  "netherite"
+];
+
+const BADGE_XP_TABLE = {
+  coal1: 30, coal2: 40, coal3: 50,
+  copper1: 70, copper2: 90, copper3: 110,
+  iron1: 130, iron2: 150, iron3: 170,
+  gold1: 200, gold2: 230, gold3: 260,
+  rs1: 300, rs2: 330, rs3: 360,
+  lapis1: 400, lapis2: 440, lapis3: 480, lapis4: 520, lapis5: 560,
+  dia1: 650, dia2: 730, dia3: 810, dia4: 900, dia5: 1000,
+  netherite: 1500
+};
+
+function getConsolidatedBadgesForUser(userName) {
+  const all = typeof getGrantedBadges === "function" ? getGrantedBadges() : [];
+  const mine = all.filter(b => b.holder === userName);
+  const map = new Map();
+
+  mine.forEach(b => {
+    const key = `${b.catId || ""}__${(b.title || "").trim()}`;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, b);
+      return;
+    }
+    const oldRank = BADGE_TIER_ORDER.indexOf(existing.tierId);
+    const newRank = BADGE_TIER_ORDER.indexOf(b.tierId);
+    if (newRank > oldRank) {
+      map.set(key, b);
+    } else if (newRank === oldRank && b.tierId === "netherite" && (b.rate || 0) >= (existing.rate || 0)) {
+      map.set(key, b);
+    }
+  });
+
+  return Array.from(map.values());
+}
+
+window.adminCreateAndGrantBadge = function() {
+  const catId = document.getElementById("adminBadgeCat")?.value || "mine";
+  const tierId = document.getElementById("adminBadgeTier")?.value || "coal1";
+  const rateVal = parseInt(document.getElementById("adminBadgeRate")?.value || "1000", 10) || 1000;
+  const title = document.getElementById("adminBadgeTitle")?.value.trim() || "";
+  const selMember = document.getElementById("adminBadgeMemberSel")?.value || "";
+  const customMember = document.getElementById("adminBadgeMemberInp")?.value.trim() || "";
+  const holder = customMember || selMember;
+
+  if (!title) { alert("バッジ・称号名を入力してください"); return; }
+  if (!holder) { alert("授与するメンバーを選択または入力してください"); return; }
+
+  const cat = BADGE_CATEGORIES.find(c => c.id === catId) || BADGE_CATEGORIES[0];
+  const tier = BADGE_TIERS.find(t => t.id === tierId) || BADGE_TIERS[0];
+  const now = new Date();
+  let list = typeof getGrantedBadges === "function" ? getGrantedBadges() : [];
+
+  // 同じメンバー・同じジャンル・同じタイトルの旧ランクがあれば新しいランクへ自動昇格（置換）
+  list = list.filter(b => !(b.holder === holder && b.catId === cat.id && (b.title || "").trim() === title));
+
+  list.unshift({
+    id: "bdg-" + Date.now(),
+    catId: cat.id,
+    catLabel: cat.label,
+    icon: cat.icon,
+    tierId: tier.id,
+    tierLabel: tier.label,
+    tierColor: tier.color,
+    tierBg: tier.bg,
+    rate: tier.id === "netherite" ? rateVal : null,
+    title,
+    holder,
+    date: `${now.getMonth() + 1}/${now.getDate()}`
+  });
+
+  document.getElementById("adminBadgeTitle").value = "";
+  if (document.getElementById("adminBadgeMemberInp")) document.getElementById("adminBadgeMemberInp").value = "";
+  saveGrantedBadges(list);
+  if (typeof showToast === "function") showToast(`${holder}さんに「${title}（${tier.label}）」を反映しました！`);
+};
+function syncMyBadgeXpBonus() {
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "";
+  if (!me || me === "ゲスト") return;
+
+  const myBadges = getConsolidatedBadgesForUser(me);
+  let targetBadgeXp = 0;
+  myBadges.forEach(b => {
+    const base = BADGE_XP_TABLE[b.tierId] || 30;
+    const rateBonus = (b.tierId === "netherite" && b.rate && b.rate > 1000) ? Math.floor((b.rate - 1000) / 10) : 0;
+    targetBadgeXp += base + rateBonus;
+  });
+
+  const claimedKey = `realms_claimed_badge_xp_${me}`;
+  const alreadyClaimed = parseInt(localStorage.getItem(claimedKey) || "0", 10);
+
+  if (targetBadgeXp > alreadyClaimed) {
+    const diff = targetBadgeXp - alreadyClaimed;
+    localStorage.setItem(claimedKey, String(targetBadgeXp));
+    if (typeof addPortalXp === "function") {
+      addPortalXp(diff);
+      if (typeof showToast === "function") showToast(`バッジ報酬で +${diff} XP 獲得しました！`);
+    }
+  }
+}
+
+window.renderMyBadgeSelector = function() {
+  const wrap = document.getElementById("myGrantedBadgesContainer");
+  if (!wrap) return;
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const mine = getConsolidatedBadgesForUser(me);
+
+  if (mine.length === 0) {
+    wrap.innerHTML = `<p class="note-small">現在持っている特別バッジはありません（イベント優勝や記録達成で管理者から授与されると自動で表示されます）。</p>`;
+    return;
+  }
+
+  wrap.innerHTML = `
+    <div class="note-small" style="margin-bottom:6px;">獲得済みバッジ（自動装着・ランクアップ時は最新ランクのみ表示されます）：</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
+      ${mine.map(b => `
+        <span class="tag" style="${getBadgeVisualStyle(b.tierId)}padding:4px 9px;font-size:0.8rem;">${escapeHtml(formatBadgeText(b))}</span>
+      `).join("")}
+    </div>
+  `;
+};
+
+(function applyConsolidatedBadgesAndXp() {
+  const _baseRenderMembers = window.renderMembers;
+  if (typeof _baseRenderMembers === "function") {
+    window.renderMembers = function(...args) {
+      _baseRenderMembers.apply(this, args);
+      const grid = document.getElementById("memberGrid");
+      if (!grid) return;
+
+      grid.querySelectorAll(".member-card").forEach(card => {
+        card.querySelector(".member-badges-row")?.remove();
+        const nameEl = card.querySelector("strong");
+        if (!nameEl) return;
+        const mName = nameEl.innerText.trim();
+        const hisBadges = getConsolidatedBadgesForUser(mName);
+
+        if (hisBadges.length > 0) {
+          const row = document.createElement("div");
+          row.className = "member-badges-row";
+          row.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(128,128,128,0.28);";
+          row.innerHTML = hisBadges.map(b => {
+            const txt = typeof formatBadgeText === "function" ? formatBadgeText(b) : `${b.icon} ${b.title}`;
+            return `<span class="tag" style="${getBadgeVisualStyle(b.tierId)}font-size:0.74rem;padding:2px 7px;">${escapeHtml(txt)}</span>`;
+          }).join("");
+          card.appendChild(row);
+        }
+      });
+    };
+  }
+
+  syncMyBadgeXpBonus();
+  if (typeof window.renderMyBadgeSelector === "function") window.renderMyBadgeSelector();
+  if (typeof window.renderMembers === "function") window.renderMembers();
+  if (typeof window.renderMcXpBar === "function") window.renderMcXpBar();
+
+  setInterval(syncMyBadgeXpBonus, 4000);
+})();
+
+// ==================== ログインボーナス（吹き出しアニメーション） ＆ 通話時間XP（10分=10XP） ====================
+const DAILY_LOGIN_BONUS_XP = 20;
+
+function showLoginBonusBubble(xpAmount) {
+  let pop = document.getElementById("loginBonusBubblePop");
+  if (!pop) {
+    pop = document.createElement("div");
+    pop.id = "loginBonusBubblePop";
+    pop.style.cssText = [
+      "position:fixed",
+      "top:68px",
+      "left:50%",
+      "transform:translate(-50%, -14px) scale(0.92)",
+      "opacity:0",
+      "z-index:9999",
+      "pointer-events:none",
+      "display:flex",
+      "align-items:center",
+      "gap:10px",
+      "padding:10px 16px",
+      "border-radius:14px",
+      "background:var(--card, #22262b)",
+      "color:var(--text, #f5f5f5)",
+      "border:2px solid #10b981",
+      "box-shadow:0 8px 24px rgba(0,0,0,0.32)",
+      "font-size:0.9rem",
+      "font-weight:bold",
+      "white-space:nowrap",
+      "transition:opacity 0.32s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)"
+    ].join(";");
+    document.body.appendChild(pop);
+  }
+
+  // 参考画像の吹き出しアイコン（2本線入り角丸四角吹き出し）をSVGで再現
+  const bubbleSvg = `
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+      <path d="M3 4h18v12h-6l-3 4-3-4H3V4z"/>
+      <line x1="7.5" y1="8.5" x2="16.5" y2="8.5"/>
+      <line x1="7.5" y1="12" x2="13" y2="12"/>
+    </svg>
+  `;
+
+  pop.innerHTML = `${bubbleSvg}<span>ログインボーナス：<span style="color:#10b981;">+${xpAmount} XP</span></span>`;
+
+  requestAnimationFrame(() => {
+    pop.style.opacity = "1";
+    pop.style.transform = "translate(-50%, 0) scale(1)";
+  });
+
+  setTimeout(() => {
+    pop.style.opacity = "0";
+    pop.style.transform = "translate(-50%, -10px) scale(0.95)";
+  }, 3400);
+}
+
+function checkAndGrantDailyLoginBonus() {
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName.trim() : "";
+  if (!me || me === "ゲスト") return;
+
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const storageKey = `realms_daily_login_date_${me}`;
+  const lastDate = localStorage.getItem(storageKey) || "";
+
+  if (lastDate === todayKey) return;
+  localStorage.setItem(storageKey, todayKey);
+
+  // 吹き出しアニメーションを表示し、少し間を置いてXPバーが伸びるように加算
+  showLoginBonusBubble(DAILY_LOGIN_BONUS_XP);
+  setTimeout(() => {
+    if (typeof addPortalXp === "function") {
+      addPortalXp(DAILY_LOGIN_BONUS_XP);
+    }
+  }, 450);
+}
+let _lastVoiceTickMs = Date.now();
+
+function isMeInVoiceNow() {
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName.trim().toLowerCase() : "";
+  if (!me || me === "ゲスト") return false;
+
+  // 1. ポータル側の手動参加状態を確認
+  if (typeof getManualVoiceMap === "function") {
+    const mMap = getManualVoiceMap();
+    if (Object.keys(mMap).some(u => u.trim().toLowerCase() === me)) return true;
+  }
+
+  // 2. Discord Widgetの最新キャッシュから通話チャンネル入室中か確認
+  try {
+    const cache = JSON.parse(localStorage.getItem("realms_discord_cache") || "null");
+    if (cache && Array.isArray(cache.members)) {
+      const hit = cache.members.find(m => m.channel_id && String(m.username || "").trim().toLowerCase() === me);
+      if (hit) return true;
+    }
+  } catch (e) {}
+
+  return false;
+}
+
+function tickVoiceCallXp() {
+  const now = Date.now();
+  const elapsedSec = Math.floor((now - _lastVoiceTickMs) / 1000);
+  if (elapsedSec <= 0) return;
+  _lastVoiceTickMs = now;
+
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName.trim() : "";
+  if (!me || me === "ゲスト") return;
+
+  if (!isMeInVoiceNow()) return;
+
+  // 異常なバックグラウンド復帰ジャンプ（5分超）は安全のため上限30秒に丸める
+  const safeAddSec = Math.min(elapsedSec, 30);
+  const secKey = `realms_voice_total_sec_${me}`;
+  const grantedBlocksKey = `realms_voice_xp_blocks_${me}`;
+
+  const prevTotalSec = parseInt(localStorage.getItem(secKey) || "0", 10);
+  const nextTotalSec = prevTotalSec + safeAddSec;
+  localStorage.setItem(secKey, String(nextTotalSec));
+
+  // 10分（600秒）単位で切り捨て計算（10分未満は 0ブロック = 0 XP）
+  const prevBlocks = parseInt(localStorage.getItem(grantedBlocksKey) || "0", 10);
+  const currentBlocks = Math.floor(nextTotalSec / 600);
+
+  if (currentBlocks > prevBlocks) {
+    const newBlocks = currentBlocks - prevBlocks;
+    const gainXp = newBlocks * 10;
+    localStorage.setItem(grantedBlocksKey, String(currentBlocks));
+    if (typeof addPortalXp === "function") {
+      addPortalXp(gainXp);
+      if (typeof showToast === "function") {
+        showToast(`通話参加ボーナス（10分経過）：+${gainXp} XP！`);
+      }
+    }
+  }
+}
+
+(function initLoginAndVoiceXpSystem() {
+  // ページ読み込み直後にログインボーナス判定（名前入力完了時にもフック）
+  setTimeout(checkAndGrantDailyLoginBonus, 600);
+
+  const _origSaveInitName = window.saveInitialPlayerName;
+  if (typeof _origSaveInitName === "function") {
+    window.saveInitialPlayerName = function(...args) {
+      const res = _origSaveInitName.apply(this, args);
+      setTimeout(checkAndGrantDailyLoginBonus, 300);
+      return res;
+    };
+  }
+
+  // 通話参加時間の計測ループ（10秒ごとに判定・10分到達で +10 XP）
+  _lastVoiceTickMs = Date.now();
+  setInterval(tickVoiceCallXp, 10000);
+})();
+
+// ==================== 運営管理用：XP・ログインボーナス・通話時間リセット機能 ====================
+function adminResetMyXpData(targetType) {
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName.trim() : "ゲスト";
+
+  if (targetType === "xp") {
+    if (!confirm(`自分の経験値（XP）を初期状態（Lv.1 / 15 XP）にリセットしますか？`)) return;
+    localStorage.setItem("realms_portal_xp", "15");
+    if (me && me !== "ゲスト") {
+      localStorage.removeItem(`realms_claimed_badge_xp_${me}`);
+    }
+    if (typeof renderMcXpBar === "function") renderMcXpBar();
+    if (typeof showToast === "function") showToast("自分のXPをリセットしました");
+    return;
+  }
+
+  if (targetType === "login") {
+    if (!confirm("今日のログインボーナス受取履歴をリセットしますか？（再度受け取れるようになります）")) return;
+    if (me && me !== "ゲスト") {
+      localStorage.removeItem(`realms_daily_login_date_${me}`);
+    }
+    if (typeof showToast === "function") showToast("ログインボーナス履歴をリセットしました");
+    return;
+  }
+
+  if (targetType === "voice") {
+    if (!confirm("自分の累計通話時間・通話XPカウントを0にリセットしますか？")) return;
+    if (me && me !== "ゲスト") {
+      localStorage.removeItem(`realms_voice_total_sec_${me}`);
+      localStorage.removeItem(`realms_voice_xp_blocks_${me}`);
+    }
+    if (typeof showToast === "function") showToast("通話時間カウントをリセットしました");
+    return;
+  }
+
+  if (targetType === "all") {
+    if (!confirm("自分のXP・ログインボーナス・通話時間のすべてを初期状態にリセットしますか？")) return;
+    localStorage.setItem("realms_portal_xp", "15");
+    if (me && me !== "ゲスト") {
+      localStorage.removeItem(`realms_claimed_badge_xp_${me}`);
+      localStorage.removeItem(`realms_daily_login_date_${me}`);
+      localStorage.removeItem(`realms_voice_total_sec_${me}`);
+      localStorage.removeItem(`realms_voice_xp_blocks_${me}`);
+    }
+    if (typeof renderMcXpBar === "function") renderMcXpBar();
+    if (typeof showToast === "function") showToast("XP関連データをすべてリセットしました");
+  }
+}
+
+(function mountAdminXpResetTab() {
+  const adminCard = document.querySelector("#page-admin .card");
+  if (!adminCard || document.getElementById("adminXpResetPanel")) return;
+
+  const h3 = document.createElement("h3");
+  h3.dataset.acc = "1";
+  h3.innerText = "XP・ボーナス初期化";
+
+  const panel = document.createElement("div");
+  panel.id = "adminXpResetPanel";
+  panel.style.cssText = "padding:6px 0 12px;";
+  panel.innerHTML = `
+    <p class="note-small" style="margin-bottom:8px;">
+      管理人用のテスト・初期化メニューです。ログインボーナスの演出確認や経験値のリセットが行えます。
+    </p>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+      <button type="button" class="btn-sub" onclick="adminResetMyXpData('xp')">経験値(XP)のみリセット</button>
+      <button type="button" class="btn-sub" onclick="adminResetMyXpData('login')">今日のログイン判定リセット</button>
+      <button type="button" class="btn-sub" onclick="adminResetMyXpData('voice')">通話時間カウントリセット</button>
+      <button type="button" class="btn-del" onclick="adminResetMyXpData('all')">すべて一括リセット</button>
+    </div>
+    <div style="padding-top:8px;border-top:1px dashed rgba(128,128,128,0.28);">
+      <div class="note-small" style="margin-bottom:6px;">演出テスト（XPは増えず吹き出しアニメーションだけ再生）：</div>
+      <button type="button" class="btn-primary" onclick="if(typeof showLoginBonusBubble==='function')showLoginBonusBubble(typeof DAILY_LOGIN_BONUS_XP!=='undefined'?DAILY_LOGIN_BONUS_XP:20)">ログインボーナス演出を再生</button>
+    </div>
+  `;
+
+  adminCard.append(h3, panel);
+
+  if (typeof buildAdminTabMenuUI === "function") {
+    buildAdminTabMenuUI();
+  }
+})();
+
+
