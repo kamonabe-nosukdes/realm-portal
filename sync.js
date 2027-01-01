@@ -22,7 +22,8 @@ const SHARED_KEYS = [
   "realms_librarian_books",
   "realms_polls",
   "realms_pixel_arts",
-  "realms_custom_badges"
+  "realms_custom_badges",
+  "realms_member_levels"
 ];
 
 let _isPushing = false;
@@ -132,6 +133,9 @@ async function pullFromCloud(isInitial = false) {
       if (typeof renderWishes === "function") renderWishes();
       if (typeof renderQaList === "function") renderQaList();
       if (typeof renderChats === "function" && document.activeElement?.id !== "chatInput") renderChats();
+      if (typeof renderMyBadgeSelector === "function") renderMyBadgeSelector();
+      if (typeof renderAdminBadgeManager === "function") renderAdminBadgeManager();
+      if (typeof renderPollsPage === "function") renderPollsPage();
     }
   } catch (e) {
     _isPushing = false;
