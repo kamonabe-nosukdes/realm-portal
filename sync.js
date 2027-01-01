@@ -21,7 +21,8 @@ const SHARED_KEYS = [
   "realms_discord_room_links",
   "realms_librarian_books",
   "realms_polls",
-  "realms_pixel_arts"
+  "realms_pixel_arts",
+  "realms_custom_badges"
 ];
 
 let _isPushing = false;
