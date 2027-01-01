@@ -1452,3 +1452,39 @@ function buildAdminTabMenuUI() {
   applyMinecraftUIState();
   renderCoordMiniMap();
 })();
+
+// ==================== メンバー一覧に各自の獲得バッジを全員公開表示 ====================
+(function injectBadgesIntoMemberCards() {
+  const _origRenderMembers = window.renderMembers;
+  if (typeof _origRenderMembers !== "function") return;
+
+  window.renderMembers = function(...args) {
+    _origRenderMembers.apply(this, args);
+    const grid = document.getElementById("memberGrid");
+    if (!grid) return;
+
+    const allBadges = typeof getGrantedBadges === "function" ? getGrantedBadges() : [];
+    const cards = grid.querySelectorAll(".member-card");
+
+    cards.forEach(card => {
+      card.querySelector(".member-badges-row")?.remove();
+      const nameEl = card.querySelector("strong");
+      if (!nameEl) return;
+      const mName = nameEl.innerText.trim();
+      const hisBadges = allBadges.filter(b => b.holder === mName);
+
+      if (hisBadges.length > 0) {
+        const row = document.createElement("div");
+        row.className = "member-badges-row";
+        row.style.cssText = "display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(128,128,128,0.28);";
+        row.innerHTML = hisBadges.map(b => {
+          const txt = typeof formatBadgeText === "function" ? formatBadgeText(b) : `${b.icon} ${b.title}`;
+          return `<span class="tag" style="background:${b.tierBg || "rgba(128,128,128,0.2)"};border:1px solid ${b.tierColor || "#888"};font-size:0.74rem;">${escapeHtml(txt)}</span>`;
+        }).join("");
+        card.appendChild(row);
+      }
+    });
+  };
+
+  if (typeof window.renderMembers === "function") window.renderMembers();
+})();
