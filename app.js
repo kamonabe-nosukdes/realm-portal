@@ -2319,3 +2319,57 @@ async function refreshDiscordRooms(force = false) {
   setInterval(() => refreshDiscordRooms(false), 15000);
 })();
 
+// ==================== チャットメッセージ削除ボタン復元パッチ ====================
+function deleteChatMessage(id) {
+  if (!confirm("このメッセージを削除しますか？")) return;
+  if (typeof chats === "undefined" || !Array.isArray(chats)) return;
+  chats = chats.filter(c => c.id !== id);
+  localStorage.setItem("realms_chats", JSON.stringify(chats));
+  localStorage.setItem("realms_seen_chat", String(chats.length));
+  if (typeof renderChats === "function") renderChats();
+  if (typeof showToast === "function") showToast("メッセージを削除しました");
+}
+
+(function injectChatDeleteButtons() {
+  const _origRenderChats = window.renderChats;
+  if (typeof _origRenderChats !== "function") return;
+
+  window.renderChats = function(...args) {
+    _origRenderChats.apply(this, args);
+    const box = document.getElementById("chatBox");
+    if (!box) return;
+
+    const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+    const isAdmin = typeof isAdminDevice !== "undefined" && isAdminDevice;
+
+    box.querySelectorAll(".chat-msg").forEach(msgEl => {
+      if (msgEl.querySelector(".chat-del-btn")) return;
+
+      // リプライボタン（startReply('id')）からメッセージIDを取得
+      const replyBtn = msgEl.querySelector('button[onclick*="startReply"]');
+      const match = replyBtn ? (replyBtn.getAttribute("onclick") || "").match(/startReply\('([^']+)'\)/) : null;
+      if (!match) return;
+      const msgId = match[1];
+
+      const target = (typeof chats !== "undefined" ? chats : []).find(c => c.id === msgId);
+      if (!target) return;
+
+      // 自分のメッセージ、または管理者端末の場合のみ削除ボタンを追加
+      if (target.user === me || isAdmin) {
+        const actionSpan = replyBtn.parentElement;
+        if (actionSpan) {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "mini-btn chat-del-btn";
+          delBtn.style.color = "var(--danger, #f87171)";
+          delBtn.innerText = "削除";
+          delBtn.onclick = () => deleteChatMessage(msgId);
+          actionSpan.appendChild(delBtn);
+        }
+      }
+    });
+  };
+
+  if (typeof window.renderChats === "function") window.renderChats();
+})();
+
