@@ -20,7 +20,8 @@ const SHARED_KEYS = [
   "realms_discord_gid",
   "realms_discord_room_links",
   "realms_librarian_books",
-  "realms_polls"
+  "realms_polls",
+  "realms_pixel_arts"
 ];
 
 let _isPushing = false;
