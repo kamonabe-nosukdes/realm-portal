@@ -1,3 +1,23 @@
+// ==================== 破損データ自動修復ガード ====================
+(function autoRepairCorruptCache() {
+  const CACHE_VER = "v2027_01_01";
+  try {
+    // 壊れたJSONデータが入っていたら該当キーだけ自動リセット
+    ["realms_wishes", "realms_discord_cache", "realms_discord_room_links", "realms_voice_manual"].forEach(k => {
+      const val = localStorage.getItem(k);
+      if (val) JSON.parse(val);
+    });
+    if (localStorage.getItem("realms_portal_ver") !== CACHE_VER) {
+      localStorage.removeItem("realms_discord_cache");
+      localStorage.setItem("realms_portal_ver", CACHE_VER);
+    }
+  } catch (e) {
+    localStorage.removeItem("realms_discord_cache");
+    localStorage.removeItem("realms_wishes");
+    localStorage.setItem("realms_portal_ver", CACHE_VER);
+  }
+})();
+
 // ==================== 基本設定 ====================
 const ADMIN_PASS = "dive";
 const REACTION_STAMPS = ["👍", "😂", "🎉", "🙏", "😭", "😅", "😱", "😇", "🔥", "🧡", "🤔", "💤"];
