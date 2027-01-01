@@ -975,36 +975,202 @@ function clearPortalGlobalSearch() {
     document.head.appendChild(style);
   }
 })();
-// ==================== マイクラ遊び心パック（前半：UI切替・XP・バッジ・座標ミニマップ） ====================
-const MC_BADGES = [
-  { id: "none", label: "なし", icon: "" },
-  { id: "dia", label: "ダイヤ採掘師", icon: "💎" },
-  { id: "sword", label: "冒険・討伐者", icon: "⚔️" },
-  { id: "build", label: "建築クラフトマン", icon: "🧱" },
-  { id: "redstone", label: "レッドストーン技師", icon: "⚡" },
-  { id: "farm", label: "農業・牧場主", icon: "🌾" },
-  { id: "compass", label: "地図・開拓者", icon: "🧭" },
-  { id: "crown", label: "王冠・レジェンド", icon: "👑" }
+
+// ==================== カスタムバッジ（7ジャンル×鉱石ランク・レート制） ====================
+const BADGE_CATEGORIES = [
+  { id: "mine", icon: "⛏️", label: "採掘" },
+  { id: "build", icon: "🏠", label: "建築" },
+  { id: "land", icon: "🧱", label: "整地" },
+  { id: "pvp", icon: "⚔️", label: "PvP・討伐" },
+  { id: "farm", icon: "🌾", label: "農業" },
+  { id: "adv", icon: "🧭", label: "冒険開拓" },
+  { id: "legend", icon: "👑", label: "王冠レジェンド" }
+];
+
+const BADGE_TIERS = [
+  { id: "coal1", label: "石炭 1", color: "#757575", bg: "rgba(117,117,117,0.22)" },
+  { id: "coal2", label: "石炭 2", color: "#757575", bg: "rgba(117,117,117,0.22)" },
+  { id: "coal3", label: "石炭 3", color: "#757575", bg: "rgba(117,117,117,0.22)" },
+  { id: "copper1", label: "銅 1", color: "#d97736", bg: "rgba(217,119,54,0.22)" },
+  { id: "copper2", label: "銅 2", color: "#d97736", bg: "rgba(217,119,54,0.22)" },
+  { id: "copper3", label: "銅 3", color: "#d97736", bg: "rgba(217,119,54,0.22)" },
+  { id: "iron1", label: "鉄 1", color: "#cfd8dc", bg: "rgba(207,216,220,0.22)" },
+  { id: "iron2", label: "鉄 2", color: "#cfd8dc", bg: "rgba(207,216,220,0.22)" },
+  { id: "iron3", label: "鉄 3", color: "#cfd8dc", bg: "rgba(207,216,220,0.22)" },
+  { id: "gold1", label: "金 1", color: "#ffd54f", bg: "rgba(255,213,79,0.22)" },
+  { id: "gold2", label: "金 2", color: "#ffd54f", bg: "rgba(255,213,79,0.22)" },
+  { id: "gold3", label: "金 3", color: "#ffd54f", bg: "rgba(255,213,79,0.22)" },
+  { id: "rs1", label: "レッドストーン 1", color: "#ff5252", bg: "rgba(255,82,82,0.22)" },
+  { id: "rs2", label: "レッドストーン 2", color: "#ff5252", bg: "rgba(255,82,82,0.22)" },
+  { id: "rs3", label: "レッドストーン 3", color: "#ff5252", bg: "rgba(255,82,82,0.22)" },
+  { id: "lapis1", label: "ラピスラズリ 1", color: "#448aff", bg: "rgba(68,138,255,0.22)" },
+  { id: "lapis2", label: "ラピスラズリ 2", color: "#448aff", bg: "rgba(68,138,255,0.22)" },
+  { id: "lapis3", label: "ラピスラズリ 3", color: "#448aff", bg: "rgba(68,138,255,0.22)" },
+  { id: "lapis4", label: "ラピスラズリ 4", color: "#448aff", bg: "rgba(68,138,255,0.22)" },
+  { id: "lapis5", label: "ラピスラズリ 5", color: "#448aff", bg: "rgba(68,138,255,0.22)" },
+  { id: "dia1", label: "ダイヤ 1", color: "#00e5ff", bg: "rgba(0,229,255,0.22)" },
+  { id: "dia2", label: "ダイヤ 2", color: "#00e5ff", bg: "rgba(0,229,255,0.22)" },
+  { id: "dia3", label: "ダイヤ 3", color: "#00e5ff", bg: "rgba(0,229,255,0.22)" },
+  { id: "dia4", label: "ダイヤ 4", color: "#00e5ff", bg: "rgba(0,229,255,0.22)" },
+  { id: "dia5", label: "ダイヤ 5", color: "#00e5ff", bg: "rgba(0,229,255,0.22)" },
+  { id: "netherite", label: "ネザライト", color: "#ce93d8", bg: "rgba(156,39,176,0.28)" }
 ];
 
 let isMinecraftUI = localStorage.getItem("realms_mc_ui") === "on";
 let myMcBadge = localStorage.getItem("realms_mc_badge") || "none";
 let _mapWorldFilter = "現世";
-const PIXEL_PALETTE = ["#222222", "#ffffff", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#00acc1", "#1e88e5", "#8e24aa", "#6d4c41", "#f48fb1", "#90a4ae"];
-let _pixelGrid = new Array(256).fill("");
-let _pixelColor = "#43a047";
-let _isPixelDrawing = false;
 
-function getMyBadgeIcon() {
-  const f = MC_BADGES.find(b => b.id === myMcBadge);
-  return f ? f.icon : "";
+function getGrantedBadges() {
+  try {
+    const arr = JSON.parse(localStorage.getItem("realms_custom_badges") || "[]");
+    return Array.isArray(arr) ? arr : new Array();
+  } catch (e) { return new Array(); }
+}
+
+function saveGrantedBadges(list) {
+  localStorage.setItem("realms_custom_badges", JSON.stringify(list));
+  renderAdminBadgeManager();
+  renderMyBadgeSelector();
+  renderMcXpBar();
+}
+
+function formatBadgeText(b) {
+  if (!b) return "";
+  const tierTxt = b.tierId === "netherite" ? `ネザライト [レート ${b.rate || 1000}]` : (b.tierLabel || "");
+  return `${b.icon} ${b.title}（${tierTxt}）`;
+}
+
+function getMyEquippedBadgeObj() {
+  if (!myMcBadge || myMcBadge === "none") return null;
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "";
+  return getGrantedBadges().find(b => b.id === myMcBadge && b.holder === me) || null;
+}
+
+function adminCreateAndGrantBadge() {
+  const catId = document.getElementById("adminBadgeCat")?.value || "mine";
+  const tierId = document.getElementById("adminBadgeTier")?.value || "coal1";
+  const rateVal = parseInt(document.getElementById("adminBadgeRate")?.value || "1000", 10) || 1000;
+  const title = document.getElementById("adminBadgeTitle")?.value.trim() || "";
+  const selMember = document.getElementById("adminBadgeMemberSel")?.value || "";
+  const customMember = document.getElementById("adminBadgeMemberInp")?.value.trim() || "";
+  const holder = customMember || selMember;
+
+  if (!title) { alert("バッジ・称号名を入力してください（例：ブランチマイニング王、第1回PvP優勝）"); return; }
+  if (!holder) { alert("授与するメンバーを選択または入力してください"); return; }
+
+  const cat = BADGE_CATEGORIES.find(c => c.id === catId) || BADGE_CATEGORIES[0];
+  const tier = BADGE_TIERS.find(t => t.id === tierId) || BADGE_TIERS[0];
+  const now = new Date();
+  const list = getGrantedBadges();
+
+  list.unshift({
+    id: "bdg-" + Date.now(),
+    catId: cat.id,
+    catLabel: cat.label,
+    icon: cat.icon,
+    tierId: tier.id,
+    tierLabel: tier.label,
+    tierColor: tier.color,
+    tierBg: tier.bg,
+    rate: tier.id === "netherite" ? rateVal : null,
+    title,
+    holder,
+    date: `${now.getMonth() + 1}/${now.getDate()}`
+  });
+
+  document.getElementById("adminBadgeTitle").value = "";
+  if (document.getElementById("adminBadgeMemberInp")) document.getElementById("adminBadgeMemberInp").value = "";
+  saveGrantedBadges(list);
+  if (typeof showToast === "function") showToast(`${holder}さんにバッジを授与しました！`);
+}
+
+function adminUpdateBadgeRate(id) {
+  const inp = document.getElementById("bdgRateInp-" + id);
+  const newRate = parseInt(inp ? inp.value : "1000", 10);
+  if (isNaN(newRate)) return;
+  const list = getGrantedBadges();
+  const b = list.find(x => x.id === id);
+  if (!b) return;
+  b.rate = newRate;
+  saveGrantedBadges(list);
+  if (typeof showToast === "function") showToast(`レートを ${newRate} に更新しました`);
+}
+
+function adminRevokeBadge(id) {
+  if (!confirm("このバッジの授与を取り消しますか？")) return;
+  saveGrantedBadges(getGrantedBadges().filter(b => b.id !== id));
+}
+
+function selectMyMcBadge(badgeId) {
+  myMcBadge = badgeId;
+  localStorage.setItem("realms_mc_badge", badgeId);
+  renderMyBadgeSelector();
+  renderMcXpBar();
+  const sEl = document.getElementById("sidebarPlayerInfo");
+  if (sEl && typeof playerName !== "undefined") {
+    const bObj = getMyEquippedBadgeObj();
+    sEl.innerText = `ログイン中: ${bObj ? `[${formatBadgeText(bObj)}] ` : ""}${playerName || "ゲスト"}`;
+  }
+  if (typeof showToast === "function") showToast("装着バッジを変更しました！");
+}
+function renderAdminBadgeManager() {
+  const wrap = document.getElementById("adminBadgeManagerBox");
+  if (!wrap) return;
+  const list = getGrantedBadges();
+
+  const sel = document.getElementById("adminBadgeMemberSel");
+  if (sel && typeof members !== "undefined" && Array.isArray(members)) {
+    const curVal = sel.value;
+    sel.innerHTML = `<option value="">-- メンバーを選択 --</option>` + members.map(m => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join("");
+    if (curVal) sel.value = curVal;
+  }
+
+  wrap.innerHTML = list.length === 0
+    ? `<p class="note-small">まだ授与された特別バッジはありません。</p>`
+    : list.map(b => `
+      <div class="wish-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;padding:8px 10px;flex-wrap:wrap;">
+        <div>
+          <span class="tag" style="background:${b.tierBg || "rgba(128,128,128,0.2)"};border:1px solid ${b.tierColor || "#888"};">${escapeHtml(b.icon)} ${escapeHtml(b.catLabel)} / ${escapeHtml(b.tierLabel)}</span>
+          <strong style="margin-left:4px;">${escapeHtml(b.title)}</strong>
+          <div class="note-small" style="margin:3px 0 0;">授与先: <strong>${escapeHtml(b.holder)}</strong> (${escapeHtml(b.date)})</div>
+        </div>
+        <div style="display:flex;gap:4px;align-items:center;">
+          ${b.tierId === "netherite" ? `
+            <input type="number" id="bdgRateInp-${b.id}" value="${b.rate || 1000}" style="width:76px;padding:4px 6px;font-size:0.8rem;" />
+            <button type="button" class="btn-sub" style="padding:4px 8px;font-size:0.76rem;" onclick="adminUpdateBadgeRate('${b.id}')">レート更新</button>
+          ` : ""}
+          <button type="button" class="btn-del" onclick="adminRevokeBadge('${b.id}')">取消</button>
+        </div>
+      </div>
+    `).join("");
+}
+
+function renderMyBadgeSelector() {
+  const wrap = document.getElementById("myGrantedBadgesContainer");
+  if (!wrap) return;
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const mine = getGrantedBadges().filter(b => b.holder === me);
+
+  if (mine.length === 0) {
+    wrap.innerHTML = `<p class="note-small">現在持っている特別バッジはありません（イベント優勝やギネス記録で管理者から授与されます）。</p>`;
+    return;
+  }
+
+  wrap.innerHTML = `
+    <div class="chip-group">
+      <div class="chip${myMcBadge === "none" ? " selected" : ""}" onclick="selectMyMcBadge('none')">なし</div>
+      ${mine.map(b => `
+        <div class="chip${myMcBadge === b.id ? " selected" : ""}" style="border-color:${b.tierColor || "#888"};" onclick="selectMyMcBadge('${b.id}')">${escapeHtml(formatBadgeText(b))}</div>
+      `).join("")}
+    </div>
+  `;
 }
 
 function getPortalXp() {
   return parseInt(localStorage.getItem("realms_portal_xp") || "15", 10);
 }
 
-function addPortalXp(amount = 10, reason = "") {
+function addPortalXp(amount = 10) {
   const prevXp = getPortalXp();
   const prevLv = Math.floor(prevXp / 100) + 1;
   const nextXp = prevXp + amount;
@@ -1024,11 +1190,11 @@ function renderMcXpBar() {
   const xp = getPortalXp();
   const lv = Math.floor(xp / 100) + 1;
   const pct = xp % 100;
-  const badge = getMyBadgeIcon();
+  const bObj = getMyEquippedBadgeObj();
   const name = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
   barWrap.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;margin-bottom:3px;">
-      <span>${badge ? badge + " " : ""}<strong>${escapeHtml(name)}</strong></span>
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;margin-bottom:3px;flex-wrap:wrap;gap:4px;">
+      <span><strong>${escapeHtml(name)}</strong> ${bObj ? `<span class="tag" style="margin-left:4px;background:${bObj.tierBg};border:1px solid ${bObj.tierColor};">${escapeHtml(formatBadgeText(bObj))}</span>` : ""}</span>
       <span style="color:#7cfc00;font-weight:bold;">Lv.${lv} (${pct}/100 XP)</span>
     </div>
     <div style="height:8px;background:#1b1b1b;border:2px solid #3c3c3c;border-radius:2px;overflow:hidden;">
@@ -1049,13 +1215,6 @@ function applyMinecraftUIState() {
   const btn = document.getElementById("btnToggleMcUi");
   if (btn) btn.innerText = `UIテーマ切替：現在 ${isMinecraftUI ? "マイクラ風UI" : "通常UI"}`;
   renderMcXpBar();
-}
-
-function selectMyMcBadge(badgeId) {
-  myMcBadge = badgeId;
-  localStorage.setItem("realms_mc_badge", badgeId);
-  renderMcXpBar();
-  if (typeof showToast === "function") showToast("カスタムバッジを変更しました！");
 }
 
 function triggerNetherPortalFlash() {
@@ -1104,79 +1263,90 @@ function renderCoordMiniMap() {
     </div>
   `;
 }
-// ==================== 16×16 ミニドット絵 ＆ 画面・設定組み込み ====================
-function getPixelArts() {
-  try {
-    const arr = JSON.parse(localStorage.getItem("realms_pixel_arts") || "[]");
-    return Array.isArray(arr) ? arr : new Array();
-  } catch (e) { return new Array(); }
+// ==================== 運営管理メニュー切替システム（アコーディオン廃止） ＆ 初期マウント ====================
+let _adminMenuSections = new Array();
+let _activeAdminTabIdx = 0;
+
+function selectAdminMenuTab(idx) {
+  _activeAdminTabIdx = idx;
+  _adminMenuSections.forEach((sec, i) => {
+    const isSel = i === idx;
+    if (sec.btn) {
+      sec.btn.className = isSel ? "btn-primary" : "btn-sub";
+      sec.btn.style.fontWeight = isSel ? "bold" : "normal";
+    }
+    if (sec.panel) {
+      sec.panel.style.display = isSel ? "block" : "none";
+    }
+  });
+  if (typeof renderAdminBadgeManager === "function") renderAdminBadgeManager();
+  if (typeof renderAdminRoomLinkInputs === "function") renderAdminRoomLinkInputs();
 }
 
-function paintPixelCell(idx) {
-  if (idx < 0 || idx >= 256) return;
-  _pixelGrid[idx] = _pixelColor === "ERASE" ? "" : _pixelColor;
-  const cell = document.getElementById("pxCell-" + idx);
-  if (cell) cell.style.background = _pixelGrid[idx] || "transparent";
+function buildAdminTabMenuUI() {
+  const adminCard = document.querySelector("#page-admin .card");
+  if (!adminCard) return;
+
+  // 既存のアコーディオン見出し（h3）とその中身を収集してメニュータブに変換
+  const headings = Array.from(adminCard.querySelectorAll("h3"));
+  if (headings.length === 0) return;
+
+  let navGrid = document.getElementById("adminMenuTabGrid");
+  if (!navGrid) {
+    navGrid = document.createElement("div");
+    navGrid.id = "adminMenuTabGrid";
+    navGrid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:6px;padding:8px 0 12px;border-bottom:1px solid rgba(128,128,128,0.28);margin-bottom:12px;";
+    const firstH3 = headings[0];
+    adminCard.insertBefore(navGrid, firstH3);
+  }
+
+  navGrid.innerHTML = "";
+  _adminMenuSections = new Array();
+
+  headings.forEach((h3, idx) => {
+    // 見出しテキストから矢印（▼/▲）を除去して綺麗なメニュー名にする
+    const rawTitle = h3.innerText.replace(/[▼▲]/g, "").trim();
+    const shortTitle = rawTitle
+      .replace("（複数追加・全員共有）", "")
+      .replace("（運営枠）", "")
+      .replace("（イベント優勝・ギネス記録）", "")
+      .replace("（Discord設定）", "");
+
+    // h3 の直後にあるコンテンツパネルを取得（または生成）
+    let panel = h3.nextElementSibling;
+    if (!panel || panel.tagName === "H3") {
+      panel = document.createElement("div");
+      h3.after(panel);
+    }
+
+    // 見出し自体は非表示にし、上部のメニューボタンで切り替える
+    h3.style.display = "none";
+    h3.onclick = null;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = idx === _activeAdminTabIdx ? "btn-primary" : "btn-sub";
+    btn.style.cssText = "padding:8px 6px;font-size:0.78rem;text-align:center;line-height:1.25;";
+    btn.innerText = shortTitle;
+    btn.onclick = () => selectAdminMenuTab(idx);
+
+    navGrid.appendChild(btn);
+    _adminMenuSections.push({ btn, panel, title: shortTitle });
+  });
+
+  selectAdminMenuTab(Math.min(_activeAdminTabIdx, _adminMenuSections.length - 1));
 }
 
-function clearPixelCanvas() { _pixelGrid = new Array(256).fill(""); renderPixelArtPage(); }
-
-function postPixelArt() {
-  const title = document.getElementById("pixelArtTitle")?.value.trim() || "";
-  if (!title) { alert("ドット絵のタイトルを入力してください"); return; }
-  if (!_pixelGrid.some(c => c)) { alert("マス目を塗ってから投稿してください"); return; }
-  const list = getPixelArts();
-  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
-  const now = new Date();
-  list.unshift({ id: "px-" + Date.now(), title, author: me, time: `${now.getMonth() + 1}/${now.getDate()}`, grid: [..._pixelGrid], likes: new Array() });
-  localStorage.setItem("realms_pixel_arts", JSON.stringify(list));
-  _pixelGrid = new Array(256).fill("");
-  addPortalXp(20, "ドット絵投稿");
-  renderPixelArtPage();
-  if (typeof showToast === "function") showToast("ドット絵を公開しました！");
-}
-
-function toggleLikePixelArt(id) {
-  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
-  const list = getPixelArts();
-  const item = list.find(x => x.id === id);
-  if (!item) return;
-  item.likes = item.likes || new Array();
-  const idx = item.likes.indexOf(me);
-  if (idx >= 0) item.likes.splice(idx, 1); else item.likes.push(me);
-  localStorage.setItem("realms_pixel_arts", JSON.stringify(list));
-  renderPixelArtPage();
-}
-
-function deletePixelArt(id) {
-  if (!confirm("削除しますか？")) return;
-  localStorage.setItem("realms_pixel_arts", JSON.stringify(getPixelArts().filter(x => x.id !== id)));
-  renderPixelArtPage();
-}
-
-function renderPixelArtPage() {
-  const root = document.getElementById("pixelArtPageContainer");
-  if (!root) return;
-  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
-  const isAdmin = typeof isAdminDevice !== "undefined" && isAdminDevice;
-  const arts = getPixelArts();
-  const paletteHtml = PIXEL_PALETTE.map(col => `<button type="button" onclick="_pixelColor='${col}';renderPixelArtPage();" style="width:24px;height:24px;border-radius:4px;background:${col};border:${_pixelColor === col ? "3px solid #00e676" : "1px solid #888"};cursor:pointer;"></button>`).join("") + `<button type="button" class="${_pixelColor === "ERASE" ? "btn-primary" : "btn-sub"}" style="padding:2px 8px;font-size:0.75rem;" onclick="_pixelColor='ERASE';renderPixelArtPage();">消しゴム</button>`;
-  const cellsHtml = _pixelGrid.map((col, i) => `<div id="pxCell-${i}" onmousedown="_isPixelDrawing=true;paintPixelCell(${i})" onmouseover="if(_isPixelDrawing)paintPixelCell(${i})" ontouchstart="event.preventDefault();paintPixelCell(${i})" style="aspect-ratio:1/1;background:${col || "transparent"};border:1px solid rgba(128,128,128,0.22);cursor:crosshair;"></div>`).join("");
-  const galleryHtml = arts.length === 0 ? `<p class="note-small">まだ投稿されたドット絵はありません。</p>` : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;">${arts.map(a => {
-    const miniCells = (a.grid || new Array()).map(c => `<div style="aspect-ratio:1/1;background:${c || "transparent"};"></div>`).join("");
-    const liked = (a.likes || new Array()).includes(me);
-    return `<div class="wish-item" style="padding:8px;text-align:center;"><div style="display:grid;grid-template-columns:repeat(16,1fr);width:112px;height:112px;margin:0 auto 6px;border:1px solid rgba(128,128,128,0.35);background:rgba(128,128,128,0.06);">${miniCells}</div><div style="font-weight:bold;font-size:0.85rem;">${escapeHtml(a.title)}</div><div class="note-small" style="margin:2px 0 6px;">作: ${escapeHtml(a.author)}</div><div style="display:flex;justify-content:center;gap:4px;"><button type="button" class="vote-btn ${liked ? "voted-yes" : ""}" style="padding:2px 8px;font-size:0.75rem;" onclick="toggleLikePixelArt('${a.id}')">いいね ${(a.likes || new Array()).length}</button>${(a.author === me || isAdmin) ? `<button type="button" class="btn-del" style="padding:2px 6px;font-size:0.72rem;" onclick="deletePixelArt('${a.id}')">削除</button>` : ""}</div></div>`;
-  }).join("")}</div>`;
-
-  root.innerHTML = `<button class="back-btn" onclick="goPage('home')">← ホームに戻る</button><div class="card"><div class="card-head"><h2>16×16 ミニドット絵ボード</h2><button type="button" class="btn-sub" onclick="clearPixelCanvas()">全消し</button></div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;align-items:center;">${paletteHtml}</div><div onmouseup="_isPixelDrawing=false" onmouseleave="_isPixelDrawing=false" style="display:grid;grid-template-columns:repeat(16,1fr);max-width:288px;margin:0 auto 10px;border:2px solid rgba(128,128,128,0.45);user-select:none;touch-action:none;">${cellsHtml}</div><div class="form-row" style="margin-bottom:0;"><input type="text" id="pixelArtTitle" placeholder="作品タイトル" /><button type="button" class="btn-primary" onclick="postPixelArt()">投稿する</button></div></div><div class="card"><h2>みんなのドット絵ギャラリー</h2>${galleryHtml}</div>`;
-}
-(function initMinecraftPlayPack() {
+(function initAdminTabsAndPlayPack() {
+  // 1. マイクラ風UI専用CSS
   if (!document.getElementById("mcThemeStyle")) {
     const st = document.createElement("style");
     st.id = "mcThemeStyle";
     st.textContent = `body.mc-theme { background-color: #1d1f1d; background-image: radial-gradient(rgba(76,175,80,0.08) 1px, transparent 0); background-size: 16px 16px; } body.mc-theme.light { background-color: #e8efe6; } body.mc-theme .card { border: 2px solid #555 !important; border-radius: 4px !important; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.12), inset -2px -2px 0 rgba(0,0,0,0.35), 0 4px 0 rgba(0,0,0,0.25) !important; } body.mc-theme .home-item { border: 2px solid #5b8731 !important; border-radius: 4px !important; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.15), 0 3px 0 #2d4716 !important; } body.mc-theme .btn-primary { background: #4caf50 !important; border: 2px solid #2e7d32 !important; border-radius: 3px !important; }`;
     document.head.appendChild(st);
   }
+
+  // 2. ホーム上部に経験値バー枠
   const homePage = document.getElementById("page-home");
   if (homePage && !document.getElementById("mcXpBarContainer")) {
     const xpDiv = document.createElement("div");
@@ -1185,6 +1355,8 @@ function renderPixelArtPage() {
     xpDiv.style.cssText = "padding:8px 12px;margin-bottom:10px;display:none;";
     homePage.insertBefore(xpDiv, homePage.firstChild);
   }
+
+  // 3. 座標共有ページにミニマップ枠
   const coordCard = document.querySelector("#page-coord .card");
   if (coordCard && !document.getElementById("coordMiniMapBox")) {
     const mapDiv = document.createElement("div");
@@ -1194,51 +1366,75 @@ function renderPixelArtPage() {
     if (tbl && tbl.parentElement) tbl.parentElement.insertBefore(mapDiv, tbl);
     else coordCard.appendChild(mapDiv);
   }
-  const container = document.querySelector(".container");
-  if (container && !document.getElementById("page-pixel")) {
-    const pDiv = document.createElement("div");
-    pDiv.id = "page-pixel";
-    pDiv.className = "page";
-    pDiv.innerHTML = `<div id="pixelArtPageContainer"></div>`;
-    container.appendChild(pDiv);
-  }
-  const sideNav = document.querySelector(".sidebar-nav");
-  if (sideNav && !document.getElementById("side-pixel")) {
-    const b = document.createElement("button");
-    b.id = "side-pixel";
-    b.innerHTML = `<span>ドット絵</span>`;
-    b.onclick = () => { goPage("pixel"); renderPixelArtPage(); };
-    sideNav.insertBefore(b, document.getElementById("side-settings") || null);
-  }
-  const homeGrid = document.querySelector("#page-home .home-grid");
-  if (homeGrid && !document.getElementById("homeMenuPixel")) {
-    const item = document.createElement("div");
-    item.id = "homeMenuPixel";
-    item.className = "home-item";
-    item.innerHTML = `<span class="home-item-title">ドット絵</span>`;
-    item.onclick = () => { goPage("pixel"); renderPixelArtPage(); };
-    homeGrid.appendChild(item);
-  }
-  const settingsCard = document.querySelector("#page-settings .card");
-  if (settingsCard && !document.getElementById("btnToggleMcUi")) {
+
+  // 4. 運営管理画面に「特別バッジ作成・授与」セクションを追加してメニュータブ化
+  const adminCard = document.querySelector("#page-admin .card");
+  if (adminCard && !document.getElementById("adminBadgeTitle")) {
     const h3 = document.createElement("h3");
-    h3.innerText = "マイクラ風UI ＆ カスタムバッジ設定";
+    h3.dataset.acc = "1";
+    h3.innerText = "特別バッジ作成・授与";
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "padding:6px 0 12px;";
+    wrap.innerHTML = `
+      <p class="note-small" style="margin-bottom:6px;">ジャンル・クラス（石炭1〜ダイヤ5・ネザライトレート）・称号名を選んでメンバーに授与できます。</p>
+      <div class="form-row" style="margin-bottom:6px;">
+        <select id="adminBadgeCat" style="max-width:155px;">
+          ${BADGE_CATEGORIES.map(c => `<option value="${c.id}">${c.icon} ${c.label}</option>`).join("")}
+        </select>
+        <select id="adminBadgeTier" style="max-width:160px;" onchange="document.getElementById('adminBadgeRate').style.display=this.value==='netherite'?'inline-block':'none'">
+          ${BADGE_TIERS.map(t => `<option value="${t.id}">${t.label}</option>`).join("")}
+        </select>
+        <input type="number" id="adminBadgeRate" value="1000" placeholder="初期レート(1000)" style="display:none;max-width:120px;" />
+      </div>
+      <div class="form-row" style="margin-bottom:6px;">
+        <input type="text" id="adminBadgeTitle" placeholder="バッジ・称号名（例：第1回PvP優勝、最深部ギネス）" />
+      </div>
+      <div class="form-row" style="margin-bottom:10px;">
+        <select id="adminBadgeMemberSel" style="max-width:160px;"><option value="">-- メンバーを選択 --</option></select>
+        <input type="text" id="adminBadgeMemberInp" placeholder="またはメンバー名を直接入力" />
+        <button type="button" class="btn-primary" onclick="adminCreateAndGrantBadge()">作成して授与</button>
+      </div>
+      <div id="adminBadgeManagerBox"></div>
+    `;
+    adminCard.append(h3, wrap);
+    renderAdminBadgeManager();
+  }
+
+  // 5. 個人設定画面に「マイクラ風UI切替」と「授与された特別バッジ装着」を追加
+  const settingsCard = document.querySelector("#page-settings .card");
+  if (settingsCard && !document.getElementById("myGrantedBadgesContainer")) {
+    const h3 = document.createElement("h3");
+    h3.innerText = "マイクラ風UI ＆ 授与された特別バッジ装着";
     const row = document.createElement("div");
     row.className = "form-row";
     row.innerHTML = `<button type="button" id="btnToggleMcUi" class="btn-primary" onclick="toggleMinecraftUI()"></button>`;
-    const badgeWrap = document.createElement("div");
-    badgeWrap.className = "chip-group";
-    badgeWrap.style.marginBottom = "10px";
-    badgeWrap.innerHTML = MC_BADGES.map(b => `<div class="chip${myMcBadge === b.id ? " selected" : ""}" onclick="document.querySelectorAll('#page-settings .chip').forEach(c=>c.classList.remove('selected'));this.classList.add('selected');selectMyMcBadge('${b.id}')">${b.icon ? b.icon + " " : ""}${b.label}</div>`).join("");
-    settingsCard.append(h3, row, badgeWrap);
+    const box = document.createElement("div");
+    box.id = "myGrantedBadgesContainer";
+    box.style.marginBottom = "10px";
+    settingsCard.append(h3, row, box);
+    renderMyBadgeSelector();
   }
+
+  // 6. 運営管理を開いたときにもメニュータブを再構築
+  const _origOpenAdmin = window.openAdminPage;
+  if (typeof _origOpenAdmin === "function") {
+    window.openAdminPage = function(...args) {
+      _origOpenAdmin.apply(this, args);
+      buildAdminTabMenuUI();
+      renderAdminBadgeManager();
+    };
+  }
+  buildAdminTabMenuUI();
+
+  // 7. ページ遷移時のネザーゲート演出＆XP付与フック
   const _origGoPage = window.goPage;
   if (typeof _origGoPage === "function") {
     window.goPage = function(page, ...args) {
       triggerNetherPortalFlash();
       _origGoPage.call(this, page, ...args);
       if (page === "coord") renderCoordMiniMap();
-      if (page === "pixel") renderPixelArtPage();
+      if (page === "settings") renderMyBadgeSelector();
+      if (page === "admin") buildAdminTabMenuUI();
     };
   }
   ["sendChat", "addCoord", "addWish", "sendWishPost", "addQuestion"].forEach(fnName => {
@@ -1246,13 +1442,13 @@ function renderPixelArtPage() {
     if (typeof orig === "function") {
       window[fnName] = function(...args) {
         const res = orig.apply(this, args);
-        addPortalXp(10, "ポータル活動");
+        addPortalXp(10);
         if (fnName === "addCoord") renderCoordMiniMap();
         return res;
       };
     }
   });
+
   applyMinecraftUIState();
   renderCoordMiniMap();
 })();
-
