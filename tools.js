@@ -821,7 +821,7 @@ function buildPollFormHtml(prefix, btnLabel, isOfficial) {
     updatePollBadge();
   }, 4000);
 })();
-// ==================== サイト内横断検索（全データ一括検索・ワンタップジャンプ） ====================
+// ==================== サイト内横断検索（安全ガード付き確定版） ====================
 function runPortalGlobalSearch(rawQuery) {
   const resBox = document.getElementById("portalGlobalSearchResults");
   const clearBtn = document.getElementById("portalGlobalSearchClear");
@@ -838,143 +838,86 @@ function runPortalGlobalSearch(rawQuery) {
 
   const hits = new Array();
 
-  // 1. 座標共有
   try {
     const cList = JSON.parse(localStorage.getItem("realms_coords") || "[]");
     cList.forEach(c => {
-      const hay = `${c.world || ""} ${c.name || ""} ${c.pos || ""}`.toLowerCase();
-      if (hay.includes(q)) {
-        hits.push({
-          cat: "📍 座標共有",
-          title: `[${c.world}] ${c.name}`,
-          sub: c.pos,
-          page: "coord",
-          copyVal: c.pos
-        });
+      if (`${c.world || ""} ${c.name || ""} ${c.pos || ""}`.toLowerCase().includes(q)) {
+        hits.push({ cat: "座標共有", title: `[${c.world}] ${c.name}`, sub: c.pos, page: "coord", copyVal: c.pos });
       }
     });
   } catch (e) {}
 
-  // 2. やりたいことリスト（プロジェクト・スレッド内会話も検索）
   try {
     const wList = JSON.parse(localStorage.getItem("realms_wishes") || "[]");
     wList.forEach(w => {
-      const postsTxt = (w.posts || []).map(p => `${p.user || ""} ${p.text || ""}`).join(" ");
-      const hay = `${w.title || ""} ${w.desc || ""} ${w.author || ""} ${(w.tags || []).join(" ")} ${postsTxt}`.toLowerCase();
-      if (hay.includes(q)) {
-        hits.push({
-          cat: "💡 やりたいこと・企画",
-          title: w.title,
-          sub: w.desc ? w.desc.slice(0, 45) : `提案: ${w.author || "不明"}`,
-          page: "wish",
-          wishId: w.id
-        });
+      const postsTxt = (w.posts || new Array()).map(p => `${p.user || ""} ${p.text || ""}`).join(" ");
+      if (`${w.title || ""} ${w.desc || ""} ${w.author || ""} ${postsTxt}`.toLowerCase().includes(q)) {
+        hits.push({ cat: "やりたいこと", title: w.title, sub: w.desc ? w.desc.slice(0, 40) : `提案: ${w.author || ""}`, page: "wish", wishId: w.id });
       }
     });
   } catch (e) {}
 
-  // 3. 質問掲示板（Q&A）
   try {
     const qList = JSON.parse(localStorage.getItem("realms_questions") || "[]");
     qList.forEach(item => {
-      const ansTxt = (item.answers || []).map(a => `${a.author || ""} ${a.body || ""}`).join(" ");
-      const hay = `${item.body || ""} ${item.author || ""} ${ansTxt}`.toLowerCase();
-      if (hay.includes(q)) {
-        hits.push({
-          cat: "❓ 質問掲示板",
-          title: (item.body || "").slice(0, 40),
-          sub: `${item.solved ? "解決済み" : "回答募集中"} ・ 投稿: ${item.author || "不明"}`,
-          page: "qa"
-        });
+      const ansTxt = (item.answers || new Array()).map(a => `${a.author || ""} ${a.body || ""}`).join(" ");
+      if (`${item.body || ""} ${item.author || ""} ${ansTxt}`.toLowerCase().includes(q)) {
+        hits.push({ cat: "質問掲示板", title: (item.body || "").slice(0, 40), sub: item.solved ? "解決済み" : "回答募集中", page: "qa" });
       }
     });
   } catch (e) {}
 
-  // 4. お知らせ・イベント
   try {
     const nList = JSON.parse(localStorage.getItem("realms_notices") || "[]");
     nList.forEach(n => {
       if (`${n.date || ""} ${n.text || ""}`.toLowerCase().includes(q)) {
-        hits.push({
-          cat: "📢 お知らせ",
-          title: (n.text || "").slice(0, 45),
-          sub: n.date || "",
-          page: "news"
-        });
-      }
-    });
-    const eList = JSON.parse(localStorage.getItem("realms_events") || "[]");
-    eList.forEach(ev => {
-      if (`${ev.date || ""} ${ev.title || ""} ${ev.desc || ""}`.toLowerCase().includes(q)) {
-        hits.push({
-          cat: "📅 イベント",
-          title: ev.title,
-          sub: `${ev.date || ""} ${ev.desc || ""}`,
-          page: "home"
-        });
+        hits.push({ cat: "お知らせ", title: (n.text || "").slice(0, 40), sub: n.date || "", page: "news" });
       }
     });
   } catch (e) {}
 
-  // 5. 全体チャット（個人DMは除外してプライバシー保護）
   try {
     const chatList = JSON.parse(localStorage.getItem("realms_chats") || "[]");
     chatList.forEach(c => {
       if (c.to && c.to !== "ALL") return;
       if (`${c.user || ""} ${c.text || ""}`.toLowerCase().includes(q)) {
-        hits.push({
-          cat: "💬 全体チャット",
-          title: `${c.user}: ${(c.text || "").slice(0, 40)}`,
-          sub: c.time || "",
-          page: "chat"
-        });
+        hits.push({ cat: "全体チャット", title: `${c.user}: ${(c.text || "").slice(0, 38)}`, sub: c.time || "", page: "chat" });
       }
     });
   } catch (e) {}
 
-  // 6. アンケート
   try {
     const pList = JSON.parse(localStorage.getItem("realms_polls") || "[]");
     pList.forEach(p => {
-      const optTxt = (p.options || []).map(o => o.text || o).join(" ");
-      if (`${p.title || ""} ${p.desc || ""} ${optTxt}`.toLowerCase().includes(q)) {
-        hits.push({
-          cat: "📊 アンケート",
-          title: p.title,
-          sub: `作成: ${p.author || "運営"}`,
-          page: "poll"
-        });
+      const optTxt = (p.options || new Array()).map(o => o.text || o).join(" ");
+      if (`${p.title || ""} ${optTxt}`.toLowerCase().includes(q)) {
+        hits.push({ cat: "アンケート", title: p.title, sub: `作成: ${p.author || "運営"}`, page: "poll" });
       }
     });
   } catch (e) {}
 
   resBox.style.display = "block";
   if (hits.length === 0) {
-    resBox.innerHTML = `<p class="note-small" style="margin:4px 0;">「${escapeHtml(rawQuery)}」に一致する情報は見つかりませんでした。</p>`;
+    resBox.innerHTML = `<p class="note-small" style="margin:4px 0;">一致する情報は見つかりませんでした。</p>`;
     return;
   }
 
-  const limited = hits.slice(0, 15);
-  resBox.innerHTML = `
-    <div class="note-small" style="margin:0 0 6px;">検索結果: <strong>${hits.length}件</strong>${hits.length > 15 ? "（上位15件を表示）" : ""}</div>
-    ${limited.map(h => `
-      <div class="wish-item" onclick="jumpFromGlobalSearch('${h.page}', '${h.wishId || ""}')" style="cursor:pointer;padding:8px 10px;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <div style="overflow:hidden;">
-          <div style="font-size:0.72rem;opacity:0.75;margin-bottom:2px;">${escapeHtml(h.cat)}</div>
-          <div style="font-weight:bold;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(h.title)}</div>
-          ${h.sub ? `<div class="note-small" style="margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(h.sub)}</div>` : ""}
-        </div>
-        ${h.copyVal
-          ? `<button type="button" class="btn-sub" style="white-space:nowrap;font-size:0.75rem;" onclick="event.stopPropagation();copyText('${escapeHtml(h.copyVal)}')">座標コピー</button>`
-          : `<span class="note-small" style="margin:0;white-space:nowrap;">開く →</span>`}
+  resBox.innerHTML = hits.slice(0, 15).map(h => `
+    <div class="wish-item" onclick="jumpFromGlobalSearch('${h.page}', '${h.wishId || ""}')" style="cursor:pointer;padding:8px 10px;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <div style="overflow:hidden;">
+        <div style="font-size:0.72rem;opacity:0.75;">${escapeHtml(h.cat)}</div>
+        <div style="font-weight:bold;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(h.title)}</div>
+        ${h.sub ? `<div class="note-small" style="margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(h.sub)}</div>` : ""}
       </div>
-    `).join("")}
-  `;
+      ${h.copyVal
+        ? `<button type="button" class="btn-sub" style="white-space:nowrap;font-size:0.75rem;" data-copy="${escapeHtml(h.copyVal)}" onclick="event.stopPropagation();copyText(this.dataset.copy)">コピー</button>`
+        : `<span class="note-small" style="margin:0;white-space:nowrap;">開く</span>`}
+    </div>
+  `).join("");
 }
+
 function jumpFromGlobalSearch(page, wishId) {
-  if (typeof goPage === "function") {
-    goPage(page);
-  }
+  if (typeof goPage === "function") goPage(page);
   if (page === "wish" && wishId && typeof openWishThread === "function") {
     setTimeout(() => openWishThread(wishId), 60);
   }
@@ -986,41 +929,30 @@ function clearPortalGlobalSearch() {
   runPortalGlobalSearch("");
 }
 
-(function initPortalGlobalSearch() {
+(function initPortalGlobalSearchAndHeader() {
   const homePage = document.getElementById("page-home");
-  if (!homePage || document.getElementById("portalGlobalSearchCard")) return;
-
-  const card = document.createElement("div");
-  card.id = "portalGlobalSearchCard";
-  card.className = "card";
-  card.style.cssText = "padding:10px 12px;margin-bottom:12px;";
-  card.innerHTML = `
-    <div class="form-row" style="margin-bottom:0;align-items:center;">
-      <input type="text" id="portalGlobalSearchInput" placeholder="🔍 サイト内を一括検索（座標・企画・Q&A・お知らせ・チャット）" oninput="runPortalGlobalSearch(this.value)" style="font-size:0.86rem;" />
-      <button type="button" id="portalGlobalSearchClear" class="btn-sub" style="display:none;white-space:nowrap;" onclick="clearPortalGlobalSearch()">✕ クリア</button>
-    </div>
-    <div id="portalGlobalSearchResults" style="display:none;margin-top:8px;max-height:320px;overflow-y:auto;"></div>
-  `;
-
-  // ホーム画面のメニューグリッドの直前に挿入
-  const homeGrid = homePage.querySelector(".home-grid");
-  if (homeGrid && homeGrid.parentElement) {
-    homeGrid.parentElement.insertBefore(card, homeGrid);
-  } else {
-    homePage.insertBefore(card, homePage.firstChild);
+  if (homePage && !document.getElementById("portalGlobalSearchCard")) {
+    const card = document.createElement("div");
+    card.id = "portalGlobalSearchCard";
+    card.className = "card";
+    card.style.cssText = "padding:10px 12px;margin-bottom:12px;";
+    card.innerHTML = `
+      <div class="form-row" style="margin-bottom:0;align-items:center;">
+        <input type="text" id="portalGlobalSearchInput" placeholder="サイト内を一括検索（座標・企画・Q&A・お知らせ・チャット）" oninput="runPortalGlobalSearch(this.value)" style="font-size:0.86rem;" />
+        <button type="button" id="portalGlobalSearchClear" class="btn-sub" style="display:none;white-space:nowrap;" onclick="clearPortalGlobalSearch()">クリア</button>
+      </div>
+      <div id="portalGlobalSearchResults" style="display:none;margin-top:8px;max-height:300px;overflow-y:auto;"></div>
+    `;
+    const homeGrid = homePage.querySelector(".home-grid");
+    if (homeGrid && homeGrid.parentElement) homeGrid.parentElement.insertBefore(card, homeGrid);
+    else homePage.insertBefore(card, homePage.firstChild);
   }
-})();
 
-// ==================== スマホヘッダーレイアウト最適化（白/黒 2段化＋タイトル1行固定） ====================
-(function optimizeMobileHeaderLayout() {
-  // 1. テーマ切り替えボタンを「白/黒」と「切り替え」の2段表示に整形
   const themeBtn = document.querySelector('[onclick*="toggleTheme"]');
   if (themeBtn) {
     themeBtn.innerHTML = `<span style="display:block;font-size:0.76rem;font-weight:bold;line-height:1.15;">白 / 黒</span><span style="display:block;font-size:0.66rem;line-height:1.15;opacity:0.9;">切り替え</span>`;
     themeBtn.style.cssText += ";padding:4px 8px;min-width:54px;text-align:center;flex-shrink:0;white-space:nowrap;";
   }
-
-  // 2. ヘッダータイトル「Realmsメンバーポータル」が途中で不自然に改行されないよう調整
   const headerEl = document.querySelector("header, .header, .top-bar");
   if (headerEl) {
     headerEl.style.gap = "6px";
@@ -1029,68 +961,21 @@ function clearPortalGlobalSearch() {
       titleEl.style.cssText += ";font-size:clamp(0.95rem, 4.2vw, 1.25rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;";
     }
   }
+
+  if (!document.getElementById("portalMotionStyle")) {
+    const style = document.createElement("style");
+    style.id = "portalMotionStyle";
+    style.textContent = `
+      @keyframes portalPageEnter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+      .page.active { animation: portalPageEnter 0.22s ease both; }
+      .card { box-shadow: 0 6px 18px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,0.08); border: 1px solid rgba(128,128,128,0.22); }
+      .home-item, .wish-item, .qa-item, .event-item, .sched-item, .member-card { box-shadow: 0 3px 10px rgba(0,0,0,0.10); transition: transform 0.14s ease; }
+      .home-item:active, .btn-primary:active, .btn-sub:active, .btn-del:active, .vote-btn:active, .chip:active { transform: scale(0.96); }
+    `;
+    document.head.appendChild(style);
+  }
 })();
-
-// ==================== 軽量GPUアニメーション＆立体感UI（読み込み遅延ゼロ版） ====================
-(function injectPortalElevationAndMotion() {
-  if (document.getElementById("portalMotionStyle")) return;
-  const style = document.createElement("style");
-  style.id = "portalMotionStyle";
-  style.textContent = `
-    /* 1. ページ切替時の高速フェード＆スライド（0.22sで待ち時間ゼロ） */
-    @keyframes portalPageEnter {
-      from { opacity: 0; transform: translateY(8px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-    .page.active {
-      animation: portalPageEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
-    }
-
-    /* 2. カードとメニューの立体感（ハイライト枠＋ソフトシャドウ） */
-    .card {
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(128, 128, 128, 0.22);
-      transition: transform 0.18s ease, box-shadow 0.18s ease;
-    }
-    body.light .card {
-      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-    }
-
-    .home-item, .wish-item, .qa-item, .event-item, .sched-item, .member-card {
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.14s ease, border-color 0.14s ease;
-      will-change: transform;
-    }
-    body.light .home-item, body.light .wish-item {
-      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-    }
-
-    /* 3. タップ＆ホバー時の心地よい立体リアクション */
-    @media (hover: hover) {
-      .home-item:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      }
-    }
-    .home-item:active, .btn-primary:active, .btn-sub:active, .btn-del:active, .vote-btn:active, .chip:active {
-      transform: scale(0.96);
-    }
-    .btn-primary, .btn-sub, .btn-del, .vote-btn, .chip, .back-btn {
-      transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
-    }
-    .btn-primary {
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
-    }
-
-    /* 4. トースト通知の弾むような表示 */
-    #toast {
-      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-  `;
-  document.head.appendChild(style);
-})();
-
-// ==================== マイクラ遊び心パック（UI切替・XPバー・バッジ・ドット絵・座標地図） ====================
+// ==================== マイクラ遊び心パック（前半：UI切替・XP・バッジ・座標ミニマップ） ====================
 const MC_BADGES = [
   { id: "none", label: "なし", icon: "" },
   { id: "dia", label: "ダイヤ採掘師", icon: "💎" },
@@ -1099,19 +984,22 @@ const MC_BADGES = [
   { id: "redstone", label: "レッドストーン技師", icon: "⚡" },
   { id: "farm", label: "農業・牧場主", icon: "🌾" },
   { id: "compass", label: "地図・開拓者", icon: "🧭" },
-  { id: "potion", label: "錬金術師", icon: "🧪" },
   { id: "crown", label: "王冠・レジェンド", icon: "👑" }
 ];
 
 let isMinecraftUI = localStorage.getItem("realms_mc_ui") === "on";
 let myMcBadge = localStorage.getItem("realms_mc_badge") || "none";
+let _mapWorldFilter = "現世";
+const PIXEL_PALETTE = ["#222222", "#ffffff", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#00acc1", "#1e88e5", "#8e24aa", "#6d4c41", "#f48fb1", "#90a4ae"];
+let _pixelGrid = new Array(256).fill("");
+let _pixelColor = "#43a047";
+let _isPixelDrawing = false;
 
 function getMyBadgeIcon() {
-  const found = MC_BADGES.find(b => b.id === myMcBadge);
-  return found ? found.icon : "";
+  const f = MC_BADGES.find(b => b.id === myMcBadge);
+  return f ? f.icon : "";
 }
 
-// 経験値（XP）管理
 function getPortalXp() {
   return parseInt(localStorage.getItem("realms_portal_xp") || "15", 10);
 }
@@ -1123,14 +1011,8 @@ function addPortalXp(amount = 10, reason = "") {
   const nextLv = Math.floor(nextXp / 100) + 1;
   localStorage.setItem("realms_portal_xp", String(nextXp));
   renderMcXpBar();
-
-  if (nextLv > prevLv) {
-    if (typeof showToast === "function") showToast(`🎉 レベルアップ！ Lv.${nextLv} になりました！`);
-    if (typeof playTone === "function") {
-      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.14, i * 0.09, 0.14, "triangle"));
-    }
-  } else if (reason && isMinecraftUI && typeof showToast === "function") {
-    showToast(`+${amount} XP（${reason}）`);
+  if (nextLv > prevLv && typeof showToast === "function") {
+    showToast(`レベルアップ！ Lv.${nextLv} になりました！`);
   }
 }
 
@@ -1139,38 +1021,33 @@ function renderMcXpBar() {
   if (!barWrap) return;
   barWrap.style.display = isMinecraftUI ? "block" : "none";
   if (!isMinecraftUI) return;
-
   const xp = getPortalXp();
   const lv = Math.floor(xp / 100) + 1;
   const pct = xp % 100;
   const badge = getMyBadgeIcon();
   const name = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
-
   barWrap.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;margin-bottom:3px;">
       <span>${badge ? badge + " " : ""}<strong>${escapeHtml(name)}</strong></span>
-      <span style="color:#7cfc00;font-weight:bold;text-shadow:1px 1px 0 #000;">Lv.${lv} (${pct}/100 XP)</span>
+      <span style="color:#7cfc00;font-weight:bold;">Lv.${lv} (${pct}/100 XP)</span>
     </div>
     <div style="height:8px;background:#1b1b1b;border:2px solid #3c3c3c;border-radius:2px;overflow:hidden;">
-      <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);transition:width 0.3s ease;"></div>
+      <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);"></div>
     </div>
   `;
 }
 
-// マイクラ風UI ⇔ 通常UI の切り替え
 function toggleMinecraftUI() {
   isMinecraftUI = !isMinecraftUI;
   localStorage.setItem("realms_mc_ui", isMinecraftUI ? "on" : "off");
   applyMinecraftUIState();
-  if (typeof showToast === "function") {
-    showToast(isMinecraftUI ? "⛏️ マイクラ風UIに切り替えました！" : "✨ 通常UIに戻しました");
-  }
+  if (typeof showToast === "function") showToast(isMinecraftUI ? "マイクラ風UIに切り替えました！" : "通常UIに戻しました");
 }
 
 function applyMinecraftUIState() {
   document.body.classList.toggle("mc-theme", isMinecraftUI);
   const btn = document.getElementById("btnToggleMcUi");
-  if (btn) btn.innerText = `UIテーマ切替：現在 ${isMinecraftUI ? "⛏️ マイクラ風UI" : "✨ 通常UI"}`;
+  if (btn) btn.innerText = `UIテーマ切替：現在 ${isMinecraftUI ? "マイクラ風UI" : "通常UI"}`;
   renderMcXpBar();
 }
 
@@ -1178,15 +1055,9 @@ function selectMyMcBadge(badgeId) {
   myMcBadge = badgeId;
   localStorage.setItem("realms_mc_badge", badgeId);
   renderMcXpBar();
-  const sEl = document.getElementById("sidebarPlayerInfo");
-  if (sEl && typeof playerName !== "undefined") {
-    const icon = getMyBadgeIcon();
-    sEl.innerText = `ログイン中: ${icon ? icon + " " : ""}${playerName || "ゲスト"}`;
-  }
   if (typeof showToast === "function") showToast("カスタムバッジを変更しました！");
 }
 
-// ネザーゲート風ページ遷移エフェクト（マイクラUI時のみ発動）
 function triggerNetherPortalFlash() {
   if (!isMinecraftUI) return;
   let overlay = document.getElementById("netherPortalOverlay");
@@ -1199,72 +1070,46 @@ function triggerNetherPortalFlash() {
   overlay.style.opacity = "1";
   setTimeout(() => { overlay.style.opacity = "0"; }, 220);
 }
-// ==================== 地図アイテム風「座標ミニマップ」 ====================
-let _mapWorldFilter = "現世";
 
-function setCoordMapWorld(w) {
-  _mapWorldFilter = w;
-  renderCoordMiniMap();
-}
+function setCoordMapWorld(w) { _mapWorldFilter = w; renderCoordMiniMap(); }
 
 function renderCoordMiniMap() {
   const box = document.getElementById("coordMiniMapBox");
   if (!box) return;
-
   let list = new Array();
   try { list = JSON.parse(localStorage.getItem("realms_coords") || "[]"); } catch (e) {}
-
   const points = new Array();
   list.forEach(c => {
     if (c.world !== _mapWorldFilter) return;
     const m = String(c.pos || "").match(/X\s*[:：]?\s*(-?\d+).*?Z\s*[:：]?\s*(-?\d+)/i);
-    if (m) {
-      points.push({ name: c.name, pos: c.pos, x: parseInt(m[1], 10), z: parseInt(m[2], 10) });
-    }
+    if (m) points.push({ name: c.name, pos: c.pos, x: parseInt(m[1], 10), z: parseInt(m[2], 10) });
   });
-
   const maxRange = Math.max(500, ...points.map(p => Math.max(Math.abs(p.x), Math.abs(p.z))) * 1.15);
   const pinsHtml = points.map(p => {
     const leftPct = 50 + (p.x / maxRange) * 44;
     const topPct = 50 + (p.z / maxRange) * 44;
-    return `
-      <div onclick="copyText('${escapeHtml(p.pos)}')" title="${escapeHtml(p.name)} (${escapeHtml(p.pos)})"
-           style="position:absolute;left:${leftPct}%;top:${topPct}%;transform:translate(-50%,-50%);cursor:pointer;text-align:center;z-index:2;">
-        <div style="width:10px;height:10px;background:#ff3b30;border:2px solid #fff;border-radius:50%;margin:0 auto;box-shadow:0 1px 4px rgba(0,0,0,0.6);"></div>
-        <span style="display:inline-block;background:rgba(0,0,0,0.75);color:#fff;font-size:0.65rem;padding:1px 4px;border-radius:3px;white-space:nowrap;margin-top:1px;">${escapeHtml(p.name)}</span>
-      </div>
-    `;
+    return `<div data-copy="${escapeHtml(p.pos)}" onclick="copyText(this.dataset.copy)" style="position:absolute;left:${leftPct}%;top:${topPct}%;transform:translate(-50%,-50%);cursor:pointer;text-align:center;z-index:2;"><div style="width:10px;height:10px;background:#ff3b30;border:2px solid #fff;border-radius:50%;margin:0 auto;"></div><span style="display:inline-block;background:rgba(0,0,0,0.75);color:#fff;font-size:0.65rem;padding:1px 4px;border-radius:3px;white-space:nowrap;">${escapeHtml(p.name)}</span></div>`;
   }).join("");
-
   box.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
-      <strong style="font-size:0.88rem;">🗺️ 座標ミニマップ（ピンをタップでコピー）</strong>
-      <div style="display:flex;gap:4px;">
-        ${["現世", "ネザー", "エンド"].map(w => `<button type="button" class="${_mapWorldFilter === w ? "btn-primary" : "btn-sub"}" style="padding:3px 8px;font-size:0.75rem;" onclick="setCoordMapWorld('${w}')">${w}</button>`).join("")}
-      </div>
+      <strong style="font-size:0.88rem;">座標ミニマップ（ピンをタップでコピー）</strong>
+      <div style="display:flex;gap:4px;">${["現世", "ネザー", "エンド"].map(w => `<button type="button" class="${_mapWorldFilter === w ? "btn-primary" : "btn-sub"}" style="padding:3px 8px;font-size:0.75rem;" onclick="setCoordMapWorld('${w}')">${w}</button>`).join("")}</div>
     </div>
-    <div style="position:relative;height:210px;border-radius:8px;overflow:hidden;border:2px solid #8b7355;background-color:#d8c39e;background-image:linear-gradient(rgba(139,115,85,0.22) 1px, transparent 1px),linear-gradient(90deg, rgba(139,115,85,0.22) 1px, transparent 1px);background-size:20px 20px;">
+    <div style="position:relative;height:200px;border-radius:8px;overflow:hidden;border:2px solid #8b7355;background-color:#d8c39e;background-image:linear-gradient(rgba(139,115,85,0.22) 1px, transparent 1px),linear-gradient(90deg, rgba(139,115,85,0.22) 1px, transparent 1px);background-size:20px 20px;">
       <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(139,115,85,0.5);"></div>
       <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(139,115,85,0.5);"></div>
       <span style="position:absolute;left:51%;top:51%;font-size:0.62rem;color:#5c4931;font-weight:bold;">(0,0)</span>
-      <span style="position:absolute;top:4px;left:50%;transform:translateX(-50%);font-size:0.65rem;color:#5c4931;font-weight:bold;">北 (-Z)</span>
       ${pinsHtml}
       ${points.length === 0 ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#5c4931;font-size:0.8rem;">このワールドの座標ピンはまだありません</div>` : ""}
     </div>
   `;
 }
-
-// ==================== 16×16 ミニドット絵お絵描きボード ====================
-const PIXEL_PALETTE = ["#222222", "#ffffff", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#00acc1", "#1e88e5", "#8e24aa", "#6d4c41", "#f48fb1", "#90a4ae"];
-let _pixelGrid = Array(256).fill("");
-let _pixelColor = "#43a047";
-let _isPixelDrawing = false;
-
+// ==================== 16×16 ミニドット絵 ＆ 画面・設定組み込み ====================
 function getPixelArts() {
   try {
     const arr = JSON.parse(localStorage.getItem("realms_pixel_arts") || "[]");
-    return Array.isArray(arr) ? arr : [];
-  } catch (e) { return []; }
+    return Array.isArray(arr) ? arr : new Array();
+  } catch (e) { return new Array(); }
 }
 
 function paintPixelCell(idx) {
@@ -1274,33 +1119,21 @@ function paintPixelCell(idx) {
   if (cell) cell.style.background = _pixelGrid[idx] || "transparent";
 }
 
-function clearPixelCanvas() {
-  _pixelGrid = Array(256).fill("");
-  renderPixelArtPage();
-}
+function clearPixelCanvas() { _pixelGrid = new Array(256).fill(""); renderPixelArtPage(); }
 
 function postPixelArt() {
-  const titleInp = document.getElementById("pixelArtTitle");
-  const title = titleInp ? titleInp.value.trim() : "";
+  const title = document.getElementById("pixelArtTitle")?.value.trim() || "";
   if (!title) { alert("ドット絵のタイトルを入力してください"); return; }
   if (!_pixelGrid.some(c => c)) { alert("マス目を塗ってから投稿してください"); return; }
-
   const list = getPixelArts();
   const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
   const now = new Date();
-  list.unshift({
-    id: "px-" + Date.now(),
-    title,
-    author: me,
-    time: `${now.getMonth() + 1}/${now.getDate()}`,
-    grid: [..._pixelGrid],
-    likes: new Array()
-  });
+  list.unshift({ id: "px-" + Date.now(), title, author: me, time: `${now.getMonth() + 1}/${now.getDate()}`, grid: [..._pixelGrid], likes: new Array() });
   localStorage.setItem("realms_pixel_arts", JSON.stringify(list));
-  _pixelGrid = Array(256).fill("");
+  _pixelGrid = new Array(256).fill("");
   addPortalXp(20, "ドット絵投稿");
   renderPixelArtPage();
-  if (typeof showToast === "function") showToast("ドット絵をみんなに公開しました！");
+  if (typeof showToast === "function") showToast("ドット絵を公開しました！");
 }
 
 function toggleLikePixelArt(id) {
@@ -1310,99 +1143,40 @@ function toggleLikePixelArt(id) {
   if (!item) return;
   item.likes = item.likes || new Array();
   const idx = item.likes.indexOf(me);
-  if (idx >= 0) item.likes.splice(idx, 1);
-  else item.likes.push(me);
+  if (idx >= 0) item.likes.splice(idx, 1); else item.likes.push(me);
   localStorage.setItem("realms_pixel_arts", JSON.stringify(list));
   renderPixelArtPage();
 }
 
 function deletePixelArt(id) {
-  if (!confirm("このドット絵を削除しますか？")) return;
-  const next = getPixelArts().filter(x => x.id !== id);
-  localStorage.setItem("realms_pixel_arts", JSON.stringify(next));
+  if (!confirm("削除しますか？")) return;
+  localStorage.setItem("realms_pixel_arts", JSON.stringify(getPixelArts().filter(x => x.id !== id)));
   renderPixelArtPage();
 }
+
 function renderPixelArtPage() {
   const root = document.getElementById("pixelArtPageContainer");
   if (!root) return;
   const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
   const isAdmin = typeof isAdminDevice !== "undefined" && isAdminDevice;
   const arts = getPixelArts();
+  const paletteHtml = PIXEL_PALETTE.map(col => `<button type="button" onclick="_pixelColor='${col}';renderPixelArtPage();" style="width:24px;height:24px;border-radius:4px;background:${col};border:${_pixelColor === col ? "3px solid #00e676" : "1px solid #888"};cursor:pointer;"></button>`).join("") + `<button type="button" class="${_pixelColor === "ERASE" ? "btn-primary" : "btn-sub"}" style="padding:2px 8px;font-size:0.75rem;" onclick="_pixelColor='ERASE';renderPixelArtPage();">消しゴム</button>`;
+  const cellsHtml = _pixelGrid.map((col, i) => `<div id="pxCell-${i}" onmousedown="_isPixelDrawing=true;paintPixelCell(${i})" onmouseover="if(_isPixelDrawing)paintPixelCell(${i})" ontouchstart="event.preventDefault();paintPixelCell(${i})" style="aspect-ratio:1/1;background:${col || "transparent"};border:1px solid rgba(128,128,128,0.22);cursor:crosshair;"></div>`).join("");
+  const galleryHtml = arts.length === 0 ? `<p class="note-small">まだ投稿されたドット絵はありません。</p>` : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;">${arts.map(a => {
+    const miniCells = (a.grid || new Array()).map(c => `<div style="aspect-ratio:1/1;background:${c || "transparent"};"></div>`).join("");
+    const liked = (a.likes || new Array()).includes(me);
+    return `<div class="wish-item" style="padding:8px;text-align:center;"><div style="display:grid;grid-template-columns:repeat(16,1fr);width:112px;height:112px;margin:0 auto 6px;border:1px solid rgba(128,128,128,0.35);background:rgba(128,128,128,0.06);">${miniCells}</div><div style="font-weight:bold;font-size:0.85rem;">${escapeHtml(a.title)}</div><div class="note-small" style="margin:2px 0 6px;">作: ${escapeHtml(a.author)}</div><div style="display:flex;justify-content:center;gap:4px;"><button type="button" class="vote-btn ${liked ? "voted-yes" : ""}" style="padding:2px 8px;font-size:0.75rem;" onclick="toggleLikePixelArt('${a.id}')">いいね ${(a.likes || new Array()).length}</button>${(a.author === me || isAdmin) ? `<button type="button" class="btn-del" style="padding:2px 6px;font-size:0.72rem;" onclick="deletePixelArt('${a.id}')">削除</button>` : ""}</div></div>`;
+  }).join("")}</div>`;
 
-  const paletteHtml = PIXEL_PALETTE.map(col => `
-    <button type="button" onclick="_pixelColor='${col}';renderPixelArtPage();"
-            style="width:24px;height:24px;border-radius:4px;background:${col};border:${_pixelColor === col ? "3px solid #00e676" : "1px solid #888"};cursor:pointer;"></button>
-  `).join("") + `<button type="button" class="${_pixelColor === "ERASE" ? "btn-primary" : "btn-sub"}" style="padding:2px 8px;font-size:0.75rem;" onclick="_pixelColor='ERASE';renderPixelArtPage();">消しゴム</button>`;
-
-  const cellsHtml = _pixelGrid.map((col, i) => `
-    <div id="pxCell-${i}"
-         onmousedown="_isPixelDrawing=true;paintPixelCell(${i})"
-         onmouseover="if(_isPixelDrawing)paintPixelCell(${i})"
-         ontouchstart="event.preventDefault();paintPixelCell(${i})"
-         style="aspect-ratio:1/1;background:${col || "transparent"};border:1px solid rgba(128,128,128,0.22);cursor:crosshair;"></div>
-  `).join("");
-
-  const galleryHtml = arts.length === 0
-    ? `<p class="note-small">まだ投稿されたドット絵はありません。最初の作品を描いてみよう！</p>`
-    : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;">
-        ${arts.map(a => {
-          const miniCells = (a.grid || new Array()).map(c => `<div style="aspect-ratio:1/1;background:${c || "transparent"};"></div>`).join("");
-          const liked = (a.likes || new Array()).includes(me);
-          return `
-            <div class="wish-item" style="padding:8px;text-align:center;">
-              <div style="display:grid;grid-template-columns:repeat(16,1fr);width:112px;height:112px;margin:0 auto 6px;border:1px solid rgba(128,128,128,0.35);background:rgba(128,128,128,0.06);">${miniCells}</div>
-              <div style="font-weight:bold;font-size:0.85rem;">${escapeHtml(a.title)}</div>
-              <div class="note-small" style="margin:2px 0 6px;">作: ${escapeHtml(a.author)}</div>
-              <div style="display:flex;justify-content:center;gap:4px;">
-                <button type="button" class="vote-btn ${liked ? "voted-yes" : ""}" style="padding:2px 8px;font-size:0.75rem;" onclick="toggleLikePixelArt('${a.id}')">❤️ ${(a.likes || new Array()).length}</button>
-                ${(a.author === me || isAdmin) ? `<button type="button" class="btn-del" style="padding:2px 6px;font-size:0.72rem;" onclick="deletePixelArt('${a.id}')">削除</button>` : ""}
-              </div>
-            </div>
-          `;
-        }).join("")}
-      </div>`;
-
-  root.innerHTML = `
-    <button class="back-btn" onclick="goPage('home')">← ホームに戻る</button>
-    <div class="card">
-      <div class="card-head">
-        <h2>16×16 ミニドット絵ボード</h2>
-        <button type="button" class="btn-sub" onclick="clearPixelCanvas()">全消し</button>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;align-items:center;">${paletteHtml}</div>
-      <div onmouseup="_isPixelDrawing=false" onmouseleave="_isPixelDrawing=false"
-           style="display:grid;grid-template-columns:repeat(16,1fr);max-width:288px;margin:0 auto 10px;border:2px solid rgba(128,128,128,0.45);user-select:none;touch-action:none;">
-        ${cellsHtml}
-      </div>
-      <div class="form-row" style="margin-bottom:0;">
-        <input type="text" id="pixelArtTitle" placeholder="作品タイトル（例：クリーパー、ダイヤの剣）" />
-        <button type="button" class="btn-primary" onclick="postPixelArt()">投稿する</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2>みんなのドット絵ギャラリー</h2>
-      ${galleryHtml}
-    </div>
-  `;
+  root.innerHTML = `<button class="back-btn" onclick="goPage('home')">← ホームに戻る</button><div class="card"><div class="card-head"><h2>16×16 ミニドット絵ボード</h2><button type="button" class="btn-sub" onclick="clearPixelCanvas()">全消し</button></div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;align-items:center;">${paletteHtml}</div><div onmouseup="_isPixelDrawing=false" onmouseleave="_isPixelDrawing=false" style="display:grid;grid-template-columns:repeat(16,1fr);max-width:288px;margin:0 auto 10px;border:2px solid rgba(128,128,128,0.45);user-select:none;touch-action:none;">${cellsHtml}</div><div class="form-row" style="margin-bottom:0;"><input type="text" id="pixelArtTitle" placeholder="作品タイトル" /><button type="button" class="btn-primary" onclick="postPixelArt()">投稿する</button></div></div><div class="card"><h2>みんなのドット絵ギャラリー</h2>${galleryHtml}</div>`;
 }
-
 (function initMinecraftPlayPack() {
-  // 1. マイクラ風UI専用CSS（.mc-theme 付与時のみ有効化）
   if (!document.getElementById("mcThemeStyle")) {
     const st = document.createElement("style");
     st.id = "mcThemeStyle";
-    st.textContent = `
-      body.mc-theme { background-color: #1d1f1d; background-image: radial-gradient(rgba(76,175,80,0.08) 1px, transparent 0); background-size: 16px 16px; }
-      body.mc-theme.light { background-color: #e8efe6; }
-      body.mc-theme .card { border: 2px solid #555 !important; border-radius: 4px !important; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.12), inset -2px -2px 0 rgba(0,0,0,0.35), 0 4px 0 rgba(0,0,0,0.25) !important; }
-      body.mc-theme .home-item { border: 2px solid #5b8731 !important; border-radius: 4px !important; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.15), 0 3px 0 #2d4716 !important; }
-      body.mc-theme .btn-primary { background: #4caf50 !important; border: 2px solid #2e7d32 !important; border-radius: 3px !important; box-shadow: inset 1px 1px 0 rgba(255,255,255,0.3), 0 2px 0 #1b5e20 !important; }
-      body.mc-theme .btn-sub { border-radius: 3px !important; border: 2px solid #666 !important; }
-    `;
+    st.textContent = `body.mc-theme { background-color: #1d1f1d; background-image: radial-gradient(rgba(76,175,80,0.08) 1px, transparent 0); background-size: 16px 16px; } body.mc-theme.light { background-color: #e8efe6; } body.mc-theme .card { border: 2px solid #555 !important; border-radius: 4px !important; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.12), inset -2px -2px 0 rgba(0,0,0,0.35), 0 4px 0 rgba(0,0,0,0.25) !important; } body.mc-theme .home-item { border: 2px solid #5b8731 !important; border-radius: 4px !important; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.15), 0 3px 0 #2d4716 !important; } body.mc-theme .btn-primary { background: #4caf50 !important; border: 2px solid #2e7d32 !important; border-radius: 3px !important; }`;
     document.head.appendChild(st);
   }
-
-  // 2. ホーム上部に経験値バー枠を挿入
   const homePage = document.getElementById("page-home");
   if (homePage && !document.getElementById("mcXpBarContainer")) {
     const xpDiv = document.createElement("div");
@@ -1411,8 +1185,6 @@ function renderPixelArtPage() {
     xpDiv.style.cssText = "padding:8px 12px;margin-bottom:10px;display:none;";
     homePage.insertBefore(xpDiv, homePage.firstChild);
   }
-
-  // 3. 座標共有ページにミニマップ枠を挿入
   const coordCard = document.querySelector("#page-coord .card");
   if (coordCard && !document.getElementById("coordMiniMapBox")) {
     const mapDiv = document.createElement("div");
@@ -1422,8 +1194,6 @@ function renderPixelArtPage() {
     if (tbl && tbl.parentElement) tbl.parentElement.insertBefore(mapDiv, tbl);
     else coordCard.appendChild(mapDiv);
   }
-
-  // 4. ドット絵ページの追加
   const container = document.querySelector(".container");
   if (container && !document.getElementById("page-pixel")) {
     const pDiv = document.createElement("div");
@@ -1449,8 +1219,6 @@ function renderPixelArtPage() {
     item.onclick = () => { goPage("pixel"); renderPixelArtPage(); };
     homeGrid.appendChild(item);
   }
-
-  // 5. 個人設定画面に「マイクラ風UI切替」と「カスタムバッジ選択」を追加
   const settingsCard = document.querySelector("#page-settings .card");
   if (settingsCard && !document.getElementById("btnToggleMcUi")) {
     const h3 = document.createElement("h3");
@@ -1461,13 +1229,9 @@ function renderPixelArtPage() {
     const badgeWrap = document.createElement("div");
     badgeWrap.className = "chip-group";
     badgeWrap.style.marginBottom = "10px";
-    badgeWrap.innerHTML = MC_BADGES.map(b => `
-      <div class="chip${myMcBadge === b.id ? " selected" : ""}" onclick="document.querySelectorAll('#page-settings .chip').forEach(c=>c.classList.remove('selected'));this.classList.add('selected');selectMyMcBadge('${b.id}')">${b.icon ? b.icon + " " : ""}${b.label}</div>
-    `).join("");
+    badgeWrap.innerHTML = MC_BADGES.map(b => `<div class="chip${myMcBadge === b.id ? " selected" : ""}" onclick="document.querySelectorAll('#page-settings .chip').forEach(c=>c.classList.remove('selected'));this.classList.add('selected');selectMyMcBadge('${b.id}')">${b.icon ? b.icon + " " : ""}${b.label}</div>`).join("");
     settingsCard.append(h3, row, badgeWrap);
   }
-
-  // 6. ページ遷移時のネザーゲート演出＆XP付与フック
   const _origGoPage = window.goPage;
   if (typeof _origGoPage === "function") {
     window.goPage = function(page, ...args) {
@@ -1488,7 +1252,7 @@ function renderPixelArtPage() {
       };
     }
   });
-
   applyMinecraftUIState();
   renderCoordMiniMap();
 })();
+
