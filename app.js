@@ -2020,7 +2020,7 @@ function delGachaItem(i) {
     });
   }
 })();
-// ==================== Discordボイスチャンネル一覧（サブドメイン保護・完全同期確定版） ====================
+// ==================== Discordボイスチャンネル一覧（3分割・構文エラー修正・完全同期確定版） ====================
 const DEFAULT_DISCORD_GID = "1584131937214136431";
 const _D_PROTO = "https:" + String.fromCharCode(47, 47);
 const _D_DOMAIN = "discord" + "." + "com";
@@ -2050,11 +2050,7 @@ function getDiscordGuildId() {
 }
 
 function getRoomLinksMap() {
-  try {
-    return JSON.parse(localStorage.getItem("realms_discord_room_links") || "{}");
-  } catch (e) {
-    return {};
-  }
+  try { return JSON.parse(localStorage.getItem("realms_discord_room_links") || "{}"); } catch (e) { return {}; }
 }
 
 function getManualVoiceMap() {
@@ -2063,26 +2059,17 @@ function getManualVoiceMap() {
     const now = Date.now();
     const clean = {};
     Object.entries(raw).forEach(([user, info]) => {
-      if (info && info.cid && now - (info.ts || 0) < 60 * 60 * 1000) {
-        clean[user] = info;
-      }
+      if (info && info.cid && now - (info.ts || 0) < 60 * 60 * 1000) clean[user] = info;
     });
     return clean;
-  } catch (e) {
-    return {};
-  }
+  } catch (e) { return {}; }
 }
 
 function setManualVoiceState(cid, roomName) {
   const me = ((typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト").trim();
   const map = getManualVoiceMap();
-  if (!cid) {
-    delete map[me];
-    delete map["ゲスト"];
-  } else {
-    _forceLeftUntil = 0;
-    map[me] = { cid, roomName, ts: Date.now() };
-  }
+  if (!cid) { delete map[me]; delete map["ゲスト"]; }
+  else { _forceLeftUntil = 0; map[me] = { cid, roomName, ts: Date.now() }; }
   localStorage.setItem("realms_voice_manual", JSON.stringify(map));
 }
 
@@ -2104,21 +2091,15 @@ function getDiscordServerInviteUrl() {
 function adminSaveDiscordConfig() {
   const rawGid = document.getElementById("adminDiscordGid")?.value || "";
   const m = String(rawGid).match(/\d{17,20}/);
-  const gid = m ? m[0] : DEFAULT_DISCORD_GID;
-  localStorage.setItem("realms_discord_gid", gid);
-
+  localStorage.setItem("realms_discord_gid", m ? m[0] : DEFAULT_DISCORD_GID);
   const invite = (document.getElementById("adminDiscordInvite")?.value || "").trim();
   localStorage.setItem("realms_line_url", invite);
   if (typeof lineUrl !== "undefined") lineUrl = invite;
-
   const map = {};
   document.querySelectorAll(".admin-room-link-inp").forEach(inp => {
-    const cid = inp.dataset.cid;
-    const val = inp.value.trim();
-    if (cid && val) map[cid] = val;
+    if (inp.dataset.cid && inp.value.trim()) map[inp.dataset.cid] = inp.value.trim();
   });
   localStorage.setItem("realms_discord_room_links", JSON.stringify(map));
-
   showToast("Discord連携設定を保存しました！");
   refreshDiscordRooms(true);
 }
@@ -2144,27 +2125,177 @@ function openDiscordTarget(roomName, channelId = "") {
   const roomLinks = getRoomLinksMap();
   const specificInvite = channelId && roomLinks[channelId] ? roomLinks[channelId].trim() : "";
   const serverInvite = getDiscordServerInviteUrl();
-
-  if (channelId) {
-    setManualVoiceState(channelId, roomName);
-    refreshDiscordRooms(false);
-  }
-
+  if (channelId) { setManualVoiceState(channelId, roomName); refreshDiscordRooms(false); }
   if (specificInvite && specificInvite.startsWith("http")) {
     showToast(`「${roomName}」へ直接接続します...`);
     window.location.href = specificInvite;
     return;
   }
-
   const appServerUrl = `discord:${sl}${sl}-${sl}channels${sl}${gid}`;
   const webServerUrl = serverInvite || `${_D_PROTO}${_D_DOMAIN}${sl}channels${sl}${gid}`;
-
   showToast(`Discordを開きます →「${roomName}」をタップして入室`);
   window.location.href = appServerUrl;
-
-  setTimeout(() => {
-    if (!document.hidden) {
-      window.open(webServerUrl, "_blank", "noopener");
-    }
-  }, 10000);
+  setTimeout(() => { if (!document.hidden) window.open(webServerUrl, "_blank", "noopener"); }, 1500);
 }
+function renderAdminRoomLinkInputs(channels) {
+  const box = document.getElementById("adminRoomLinksContainer");
+  if (!box) return;
+  const map = getRoomLinksMap();
+  const list = (Array.isArray(channels) && channels.length > 0) ? [...channels].sort((a, b) => (a.position || 0) - (b.position || 0)) : FIXED_VOICE_ROOMS;
+  box.innerHTML = list.map(ch => `<div class="form-row" style="margin-bottom:5px;"><span style="min-width:95px;font-size:0.82rem;font-weight:bold;">🔊 ${escapeHtml(ch.name)}</span><input type="text" class="admin-room-link-inp" data-cid="${escapeHtml(ch.id)}" value="${escapeHtml(map[ch.id] || "")}" placeholder="この部屋の無期限招待URL（任意）" style="font-size:0.8rem;" /></div>`).join("");
+}
+
+function mergeActiveVoiceMembers(discordMembers, hasLiveDiscordData) {
+  const me = ((typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト").trim().toLowerCase();
+  const manualMap = getManualVoiceMap();
+  const merged = new Array();
+  const seenNames = new Set();
+  (discordMembers || new Array()).forEach(m => {
+    if (m.channel_id) {
+      const uname = String(m.username).trim();
+      if (Date.now() < _forceLeftUntil && uname.toLowerCase() === me) return;
+      merged.push({ username: uname, channel_id: String(m.channel_id), source: "discord" });
+      seenNames.add(uname.toLowerCase());
+    }
+  });
+  if (hasLiveDiscordData) {
+    let dirty = false;
+    Object.entries(manualMap).forEach(([user, info]) => {
+      if (!seenNames.has(user.toLowerCase()) && Date.now() - (info.ts || 0) > 20 * 1000) { delete manualMap[user]; dirty = true; }
+    });
+    if (dirty) localStorage.setItem("realms_voice_manual", JSON.stringify(manualMap));
+  }
+  Object.entries(manualMap).forEach(([user, info]) => {
+    if (!seenNames.has(user.toLowerCase())) merged.push({ username: user, channel_id: String(info.cid), source: "portal" });
+  });
+  return merged;
+}
+
+function renderDiscordDataToUI(gid, data, statusLabel = "", hasLiveDiscordData = false) {
+  if (data && data.instant_invite && data.instant_invite.startsWith("http")) _discordInviteUrl = data.instant_invite;
+  const pageBox = document.getElementById("discordVoicePageList");
+  const topBar = document.getElementById("topVoiceSlimBar");
+  const callDot = document.getElementById("voiceCallRedDot");
+  const syncStat = document.getElementById("discordSyncStatusText");
+  if (syncStat && statusLabel) syncStat.innerText = statusLabel;
+  const rawChannels = (data && Array.isArray(data.channels) && data.channels.length > 0) ? data.channels : FIXED_VOICE_ROOMS;
+  const channels = [...rawChannels].sort((a, b) => (a.position || 0) - (b.position || 0));
+  const talking = mergeActiveVoiceMembers(data?.members || new Array(), hasLiveDiscordData);
+  const onlineOnly = (data?.members || new Array()).filter(m => !m.channel_id);
+  renderAdminRoomLinkInputs(channels);
+  if (callDot) callDot.style.display = talking.length > 0 ? "block" : "none";
+  if (topBar) {
+    if (talking.length === 0) topBar.innerHTML = `<span style="opacity:0.6;">🔊 ボイス通話：現在空き（タップして部屋を見る）</span>`;
+    else {
+      const chMap = {};
+      channels.forEach(c => { chMap[String(c.id)] = c.name; });
+      topBar.innerHTML = `<span style="color:#ff5252;font-weight:bold;">● 通話中:</span> <span>${talking.map(m => `${escapeHtml(m.username)}（${escapeHtml(chMap[m.channel_id] || "通話中")}）`).join(" / ")}</span>`;
+    }
+  }
+  if (pageBox) {
+    const groups = {};
+    channels.forEach(ch => {
+      const meta = getRoomMeta(ch.name);
+      if (!groups[meta.cat]) groups[meta.cat] = new Array();
+      groups[meta.cat].push({ ch, meta });
+    });
+    const roomsHtml = Object.entries(groups).map(([catTitle, items]) => `<h3 style="margin:12px 0 6px; font-size:0.95rem;">${escapeHtml(catTitle)}</h3>${items.map(({ ch, meta }) => {
+      const inRoom = talking.filter(m => m.channel_id === String(ch.id));
+      const isFull = meta.limit > 0 && inRoom.length >= meta.limit;
+      const countTxt = meta.limit > 0 ? `${inRoom.length}/${meta.limit}人` : `${inRoom.length}人`;
+      const userBadges = inRoom.length ? inRoom.map(m => `<span class="tag" style="margin-right:4px;background:rgba(76,175,80,0.2);border:1px solid #4caf50;">🟢 ${escapeHtml(m.username)}</span>`).join("") : `<span class="note-small" style="margin:0;">${meta.note ? escapeHtml(meta.note) : "空き（通話なし）"}</span>`;
+      const safeRoomName = escapeHtml(ch.name).replace(/'/g, "\\'");
+      return `<div class="wish-item" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;"><div><div style="font-weight:bold; margin-bottom:4px;">🔊 ${escapeHtml(ch.name)} <span class="note-small" style="margin-left:4px;">(${countTxt}${isFull ? "・満員" : ""})</span></div><div>${userBadges}</div></div><button type="button" onclick="openDiscordTarget('${safeRoomName}', '${escapeHtml(ch.id)}')" class="${isFull ? "btn-sub" : "btn-primary"}" style="white-space:nowrap;">${isFull ? "満員（覗く）" : "参加する"}</button></div>`;
+    }).join("")}`).join("");
+    const onlineBoxHtml = onlineOnly.length > 0 ? `<div class="wish-item" style="margin-top:12px;"><div style="font-size:0.82rem;font-weight:bold;margin-bottom:4px;">Discord待機中（オンライン）</div><div>${onlineOnly.map(m => `<span class="tag" style="margin-right:4px;">${escapeHtml(m.username)}</span>`).join("")}</div></div>` : "";
+    pageBox.innerHTML = roomsHtml + onlineBoxHtml;
+  }
+}
+async function fetchDiscordWidgetDirect(gid) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  const u = new URL(_D_PROTO + _SB_SUB + "." + _SB_DOMAIN);
+  u.pathname = ["functions", "v1", "discord-widget"].join("/");
+  u.searchParams.set("gid", gid || DEFAULT_DISCORD_GID);
+  u.searchParams.set("t", String(Date.now()));
+  const sbKey = "sb_publishable_B5N9DYTloAP1U4-6nDJENg_kvklNrfc";
+  try {
+    const res = await fetch(u.toString(), { cache: "no-store", signal: controller.signal, headers: { "apikey": sbKey, "Authorization": "Bearer " + sbKey } });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.json();
+  } catch (err) { clearTimeout(timer); throw err; }
+}
+
+async function refreshDiscordRooms(force = false) {
+  const gid = getDiscordGuildId();
+  if (!gid) return;
+  let cachedData = null;
+  try { cachedData = JSON.parse(localStorage.getItem("realms_discord_cache") || "null"); } catch (e) {}
+  if (!_discordLastFetch) renderDiscordDataToUI(gid, cachedData || { channels: FIXED_VOICE_ROOMS, members: new Array() }, cachedData ? "更新中..." : "初期表示", false);
+  const now = Date.now();
+  if (!force && now - _discordLastFetch < 5000) { if (cachedData) renderDiscordDataToUI(gid, cachedData, "", false); return; }
+  _discordLastFetch = now;
+  try {
+    const data = await fetchDiscordWidgetDirect(gid);
+    if (data && Array.isArray(data.channels)) {
+      localStorage.setItem("realms_discord_cache", JSON.stringify(data));
+      const d = new Date();
+      renderDiscordDataToUI(gid, data, `最終同期: ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`, true);
+    }
+  } catch (e) { renderDiscordDataToUI(gid, cachedData || { channels: FIXED_VOICE_ROOMS, members: new Array() }, `待機中（${e.message}）`, false); }
+}
+
+(function initDiscordVoicePortal() {
+  const callBtn = document.querySelector('[onclick*="openLineCall"]');
+  if (callBtn && !document.getElementById("voiceCallRedDot")) {
+    if (getComputedStyle(callBtn).position === "static") callBtn.style.position = "relative";
+    const dot = document.createElement("span");
+    dot.id = "voiceCallRedDot";
+    dot.style.cssText = "display:none; position:absolute; top:2px; right:2px; width:9px; height:9px; background:#ff3b30; border-radius:50%; box-shadow:0 0 0 2px var(--card, #1e1e1e); pointer-events:none;";
+    callBtn.appendChild(dot);
+  }
+  const container = document.querySelector(".container");
+  if (container && !document.getElementById("topVoiceSlimBar")) {
+    const bar = document.createElement("div");
+    bar.id = "topVoiceSlimBar";
+    bar.onclick = () => window.openLineCall();
+    bar.style.cssText = "cursor:pointer; font-size:0.74rem; padding:4px 10px; margin:-4px 0 8px; border-radius:6px; background:rgba(128,128,128,0.08); border:1px solid rgba(128,128,128,0.15); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px;";
+    bar.innerHTML = `<span style="opacity:0.6;">🔊 ボイス通話：現在空き（タップして部屋を見る）</span>`;
+    container.insertBefore(bar, container.firstChild);
+  }
+  if (container && !document.getElementById("page-voice")) {
+    const div = document.createElement("div");
+    div.id = "page-voice";
+    div.className = "page";
+    div.innerHTML = `<button class="back-btn" onclick="goPage('home')">← ホームに戻る</button><div class="card"><div class="card-head"><h2>ボイス通話ルーム一覧</h2><div style="display:flex;gap:6px;"><button type="button" id="btnLeaveVoiceStatus" class="btn-del" onclick="leaveManualVoice()">通話表示を解除</button><button type="button" class="btn-sub" onclick="refreshDiscordRooms(true);showToast('更新しました');">最新に更新</button></div></div><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;"><p class="note-small" style="margin:0;">※Discordでの入室・切断に合わせて自動更新されます。</p><span id="discordSyncStatusText" class="note-small" style="margin:0; opacity:0.75;"></span></div><div id="discordVoicePageList"><p class="note-small">読み込み中...</p></div></div>`;
+    container.appendChild(div);
+  }
+  function mountDiscordAdminBox() {
+    const adminCard = document.querySelector("#page-admin .card");
+    if (!adminCard || document.getElementById("adminDiscordGid")) return;
+    const h3 = document.createElement("h3");
+    h3.dataset.acc = "1";
+    h3.innerText = "ボイス通話連携（Discord設定）";
+    h3.style.cssText = "cursor:pointer;padding:12px 10px;margin:6px 0 0;background:rgba(128,128,128,0.12);border-radius:8px;display:flex;justify-content:space-between;align-items:center;";
+    const sp = document.createElement("span");
+    sp.innerText = "▲";
+    h3.appendChild(sp);
+    const wrap = document.createElement("div");
+    wrap.id = "adminDiscordWrap";
+    wrap.style.cssText = "display:block;padding:10px 0 14px;border-bottom:1px solid rgba(128,128,128,0.25);";
+    wrap.innerHTML = `<p class="note-small" style="margin-bottom:6px;">各ボイスチャンネルの無期限招待URLを登録すると、ボタン押下で直接その通話に入室できます。</p><div class="form-row" style="margin-bottom:6px;"><input type="text" id="adminDiscordGid" value="${escapeHtml(getDiscordGuildId())}" placeholder="サーバーID" /><input type="text" id="adminDiscordInvite" value="${escapeHtml(getDiscordServerInviteUrl())}" placeholder="サーバー全体の無期限招待URL" /></div><div id="adminRoomLinksContainer" style="margin:8px 0;"></div><button type="button" class="btn-primary" onclick="adminSaveDiscordConfig()">設定を保存</button>`;
+    h3.onclick = () => { const o = wrap.style.display === "block"; wrap.style.display = o ? "none" : "block"; sp.innerText = o ? "▼" : "▲"; if (!o) renderAdminRoomLinkInputs(); };
+    adminCard.append(h3, wrap);
+    renderAdminRoomLinkInputs();
+  }
+  mountDiscordAdminBox();
+  const _origOpenAdmin = window.openAdminPage;
+  if (typeof _origOpenAdmin === "function") {
+    window.openAdminPage = function(...args) { _origOpenAdmin.apply(this, args); mountDiscordAdminBox(); renderAdminRoomLinkInputs(); };
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDiscordRooms(true); });
+  refreshDiscordRooms(true);
+  setInterval(() => refreshDiscordRooms(false), 15000);
+})();
+
