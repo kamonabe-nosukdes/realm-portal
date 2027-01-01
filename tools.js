@@ -821,3 +821,212 @@ function buildPollFormHtml(prefix, btnLabel, isOfficial) {
     updatePollBadge();
   }, 4000);
 })();
+// ==================== サイト内横断検索（全データ一括検索・ワンタップジャンプ） ====================
+function runPortalGlobalSearch(rawQuery) {
+  const resBox = document.getElementById("portalGlobalSearchResults");
+  const clearBtn = document.getElementById("portalGlobalSearchClear");
+  if (!resBox) return;
+
+  const q = String(rawQuery || "").trim().toLowerCase();
+  if (clearBtn) clearBtn.style.display = q ? "inline-block" : "none";
+
+  if (!q) {
+    resBox.style.display = "none";
+    resBox.innerHTML = "";
+    return;
+  }
+
+  const hits = new Array();
+
+  // 1. 座標共有
+  try {
+    const cList = JSON.parse(localStorage.getItem("realms_coords") || "[]");
+    cList.forEach(c => {
+      const hay = `${c.world || ""} ${c.name || ""} ${c.pos || ""}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          cat: "📍 座標共有",
+          title: `[${c.world}] ${c.name}`,
+          sub: c.pos,
+          page: "coord",
+          copyVal: c.pos
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 2. やりたいことリスト（プロジェクト・スレッド内会話も検索）
+  try {
+    const wList = JSON.parse(localStorage.getItem("realms_wishes") || "[]");
+    wList.forEach(w => {
+      const postsTxt = (w.posts || []).map(p => `${p.user || ""} ${p.text || ""}`).join(" ");
+      const hay = `${w.title || ""} ${w.desc || ""} ${w.author || ""} ${(w.tags || []).join(" ")} ${postsTxt}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          cat: "💡 やりたいこと・企画",
+          title: w.title,
+          sub: w.desc ? w.desc.slice(0, 45) : `提案: ${w.author || "不明"}`,
+          page: "wish",
+          wishId: w.id
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 3. 質問掲示板（Q&A）
+  try {
+    const qList = JSON.parse(localStorage.getItem("realms_questions") || "[]");
+    qList.forEach(item => {
+      const ansTxt = (item.answers || []).map(a => `${a.author || ""} ${a.body || ""}`).join(" ");
+      const hay = `${item.body || ""} ${item.author || ""} ${ansTxt}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({
+          cat: "❓ 質問掲示板",
+          title: (item.body || "").slice(0, 40),
+          sub: `${item.solved ? "解決済み" : "回答募集中"} ・ 投稿: ${item.author || "不明"}`,
+          page: "qa"
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 4. お知らせ・イベント
+  try {
+    const nList = JSON.parse(localStorage.getItem("realms_notices") || "[]");
+    nList.forEach(n => {
+      if (`${n.date || ""} ${n.text || ""}`.toLowerCase().includes(q)) {
+        hits.push({
+          cat: "📢 お知らせ",
+          title: (n.text || "").slice(0, 45),
+          sub: n.date || "",
+          page: "news"
+        });
+      }
+    });
+    const eList = JSON.parse(localStorage.getItem("realms_events") || "[]");
+    eList.forEach(ev => {
+      if (`${ev.date || ""} ${ev.title || ""} ${ev.desc || ""}`.toLowerCase().includes(q)) {
+        hits.push({
+          cat: "📅 イベント",
+          title: ev.title,
+          sub: `${ev.date || ""} ${ev.desc || ""}`,
+          page: "home"
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 5. 全体チャット（個人DMは除外してプライバシー保護）
+  try {
+    const chatList = JSON.parse(localStorage.getItem("realms_chats") || "[]");
+    chatList.forEach(c => {
+      if (c.to && c.to !== "ALL") return;
+      if (`${c.user || ""} ${c.text || ""}`.toLowerCase().includes(q)) {
+        hits.push({
+          cat: "💬 全体チャット",
+          title: `${c.user}: ${(c.text || "").slice(0, 40)}`,
+          sub: c.time || "",
+          page: "chat"
+        });
+      }
+    });
+  } catch (e) {}
+
+  // 6. アンケート
+  try {
+    const pList = JSON.parse(localStorage.getItem("realms_polls") || "[]");
+    pList.forEach(p => {
+      const optTxt = (p.options || []).map(o => o.text || o).join(" ");
+      if (`${p.title || ""} ${p.desc || ""} ${optTxt}`.toLowerCase().includes(q)) {
+        hits.push({
+          cat: "📊 アンケート",
+          title: p.title,
+          sub: `作成: ${p.author || "運営"}`,
+          page: "poll"
+        });
+      }
+    });
+  } catch (e) {}
+
+  resBox.style.display = "block";
+  if (hits.length === 0) {
+    resBox.innerHTML = `<p class="note-small" style="margin:4px 0;">「${escapeHtml(rawQuery)}」に一致する情報は見つかりませんでした。</p>`;
+    return;
+  }
+
+  const limited = hits.slice(0, 15);
+  resBox.innerHTML = `
+    <div class="note-small" style="margin:0 0 6px;">検索結果: <strong>${hits.length}件</strong>${hits.length > 15 ? "（上位15件を表示）" : ""}</div>
+    ${limited.map(h => `
+      <div class="wish-item" onclick="jumpFromGlobalSearch('${h.page}', '${h.wishId || ""}')" style="cursor:pointer;padding:8px 10px;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div style="overflow:hidden;">
+          <div style="font-size:0.72rem;opacity:0.75;margin-bottom:2px;">${escapeHtml(h.cat)}</div>
+          <div style="font-weight:bold;font-size:0.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(h.title)}</div>
+          ${h.sub ? `<div class="note-small" style="margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(h.sub)}</div>` : ""}
+        </div>
+        ${h.copyVal
+          ? `<button type="button" class="btn-sub" style="white-space:nowrap;font-size:0.75rem;" onclick="event.stopPropagation();copyText('${escapeHtml(h.copyVal)}')">座標コピー</button>`
+          : `<span class="note-small" style="margin:0;white-space:nowrap;">開く →</span>`}
+      </div>
+    `).join("")}
+  `;
+}
+function jumpFromGlobalSearch(page, wishId) {
+  if (typeof goPage === "function") {
+    goPage(page);
+  }
+  if (page === "wish" && wishId && typeof openWishThread === "function") {
+    setTimeout(() => openWishThread(wishId), 60);
+  }
+}
+
+function clearPortalGlobalSearch() {
+  const inp = document.getElementById("portalGlobalSearchInput");
+  if (inp) inp.value = "";
+  runPortalGlobalSearch("");
+}
+
+(function initPortalGlobalSearch() {
+  const homePage = document.getElementById("page-home");
+  if (!homePage || document.getElementById("portalGlobalSearchCard")) return;
+
+  const card = document.createElement("div");
+  card.id = "portalGlobalSearchCard";
+  card.className = "card";
+  card.style.cssText = "padding:10px 12px;margin-bottom:12px;";
+  card.innerHTML = `
+    <div class="form-row" style="margin-bottom:0;align-items:center;">
+      <input type="text" id="portalGlobalSearchInput" placeholder="🔍 サイト内を一括検索（座標・企画・Q&A・お知らせ・チャット）" oninput="runPortalGlobalSearch(this.value)" style="font-size:0.86rem;" />
+      <button type="button" id="portalGlobalSearchClear" class="btn-sub" style="display:none;white-space:nowrap;" onclick="clearPortalGlobalSearch()">✕ クリア</button>
+    </div>
+    <div id="portalGlobalSearchResults" style="display:none;margin-top:8px;max-height:320px;overflow-y:auto;"></div>
+  `;
+
+  // ホーム画面のメニューグリッドの直前に挿入
+  const homeGrid = homePage.querySelector(".home-grid");
+  if (homeGrid && homeGrid.parentElement) {
+    homeGrid.parentElement.insertBefore(card, homeGrid);
+  } else {
+    homePage.insertBefore(card, homePage.firstChild);
+  }
+})();
+
+// ==================== スマホヘッダーレイアウト最適化（白/黒 2段化＋タイトル1行固定） ====================
+(function optimizeMobileHeaderLayout() {
+  // 1. テーマ切り替えボタンを「白/黒」と「切り替え」の2段表示に整形
+  const themeBtn = document.querySelector('[onclick*="toggleTheme"]');
+  if (themeBtn) {
+    themeBtn.innerHTML = `<span style="display:block;font-size:0.76rem;font-weight:bold;line-height:1.15;">白 / 黒</span><span style="display:block;font-size:0.66rem;line-height:1.15;opacity:0.9;">切り替え</span>`;
+    themeBtn.style.cssText += ";padding:4px 8px;min-width:54px;text-align:center;flex-shrink:0;white-space:nowrap;";
+  }
+
+  // 2. ヘッダータイトル「Realmsメンバーポータル」が途中で不自然に改行されないよう調整
+  const headerEl = document.querySelector("header, .header, .top-bar");
+  if (headerEl) {
+    headerEl.style.gap = "6px";
+    const titleEl = headerEl.querySelector("h1, .header-title, .brand-title, span");
+    if (titleEl && titleEl.innerText.includes("Realms")) {
+      titleEl.style.cssText += ";font-size:clamp(0.95rem, 4.2vw, 1.25rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;";
+    }
+  }
+})();
