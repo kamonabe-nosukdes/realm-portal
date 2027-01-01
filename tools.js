@@ -1958,3 +1958,170 @@ function adminResetMyXpData(targetType) {
   setTimeout(ensureAndDrawXpBar, 1500);
 })();
 
+// ==================== 累進レベル計算システム（レベルが上がるほど必要XPが増加） ====================
+function calcLevelProgressFromTotalXp(totalXp) {
+  let rem = Math.max(0, parseInt(totalXp, 10) || 0);
+  let lv = 1;
+  let req = 100; // Lv.1 → Lv.2 の必要XP
+
+  while (rem >= req) {
+    rem -= req;
+    lv++;
+    req = 100 + (lv - 1) * 25; // レベルが1上がるごとに必要XPが +25 ずつ増加
+  }
+
+  const pct = Math.min(100, Math.floor((rem / req) * 100));
+  return {
+    lv: lv,
+    currentXp: rem,
+    requiredXp: req,
+    remainXp: req - rem,
+    pct: pct
+  };
+}
+
+window.addPortalXp = function(amount = 10) {
+  const prevTotal = typeof getPortalXp === "function"
+    ? getPortalXp()
+    : (parseInt(localStorage.getItem("realms_portal_xp") || "15", 10) || 15);
+  const prevInfo = calcLevelProgressFromTotalXp(prevTotal);
+
+  const nextTotal = prevTotal + amount;
+  localStorage.setItem("realms_portal_xp", String(nextTotal));
+  const nextInfo = calcLevelProgressFromTotalXp(nextTotal);
+
+  if (typeof renderMcXpBar === "function") renderMcXpBar();
+  if (nextInfo.lv > prevInfo.lv && typeof showToast === "function") {
+    showToast(`レベルアップ！ Lv.${nextInfo.lv} になりました！`);
+  }
+};
+
+window.renderMcXpBar = function() {
+  const homePage = document.getElementById("page-home");
+  if (!homePage) return;
+
+  let barWrap = document.getElementById("mcXpBarContainer");
+  if (!barWrap) {
+    barWrap = document.createElement("div");
+    barWrap.id = "mcXpBarContainer";
+    barWrap.className = "card";
+    homePage.insertBefore(barWrap, homePage.firstChild);
+  }
+
+  const showSetting = localStorage.getItem("realms_show_xp_bar") !== "off";
+  if (!showSetting) {
+    barWrap.style.display = "none";
+    return;
+  }
+
+  const totalXp = parseInt(localStorage.getItem("realms_portal_xp") || "15", 10) || 15;
+  const info = calcLevelProgressFromTotalXp(totalXp);
+  const name = localStorage.getItem("realms_player_name") || "ゲスト";
+  const isMc = document.body.classList.contains("mc-theme");
+
+  barWrap.style.display = "block";
+  if (isMc) {
+    barWrap.style.cssText = "padding:8px 12px;margin-bottom:10px;display:block;";
+    barWrap.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;margin-bottom:4px;">
+        <strong>${name}</strong>
+        <span style="color:#7cfc00;font-weight:bold;">Lv.${info.lv} (${info.currentXp}/${info.requiredXp} XP)</span>
+      </div>
+      <div style="height:8px;background:#1b1b1b;border:2px solid #3c3c3c;border-radius:2px;overflow:hidden;">
+        <div style="width:${info.pct}%;height:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);transition:width 0.35s ease;"></div>
+      </div>
+    `;
+  } else {
+    barWrap.style.cssText = "padding:9px 14px;margin-bottom:10px;display:block;";
+    barWrap.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;margin-bottom:5px;">
+        <span style="font-weight:bold;">${name} <span class="tag" style="margin-left:4px;font-size:0.72rem;padding:1px 7px;">Lv.${info.lv}</span></span>
+        <span class="note-small" style="margin:0;font-size:0.75rem;">${info.currentXp} / ${info.requiredXp} XP（次まであと ${info.remainXp}）</span>
+      </div>
+      <div style="height:6px;background:rgba(128,128,128,0.22);border-radius:999px;overflow:hidden;">
+        <div style="width:${info.pct}%;height:100%;background:linear-gradient(90deg,#10b981,#34d399);border-radius:999px;transition:width 0.35s ease;"></div>
+      </div>
+    `;
+  }
+};
+
+if (typeof window.renderMcXpBar === "function") window.renderMcXpBar();
+
+// ==================== メンバー一覧へのレベル（Lv.〇）表示 ＆ 全員同期 ====================
+function getMemberLevelsMap() {
+  try {
+    const obj = JSON.parse(localStorage.getItem("realms_member_levels") || "{}");
+    return (obj && typeof obj === "object" && !Array.isArray(obj)) ? obj : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function syncMyLevelToSharedMap() {
+  const me = ((typeof playerName !== "undefined" && playerName) ? playerName : (localStorage.getItem("realms_player_name") || "")).trim();
+  if (!me || me === "ゲスト") return;
+
+  const totalXp = parseInt(localStorage.getItem("realms_portal_xp") || "15", 10) || 15;
+  const info = typeof calcLevelProgressFromTotalXp === "function"
+    ? calcLevelProgressFromTotalXp(totalXp)
+    : { lv: Math.floor(totalXp / 100) + 1 };
+
+  const map = getMemberLevelsMap();
+  const prev = map[me];
+  if (!prev || prev.xp !== totalXp || prev.lv !== info.lv) {
+    map[me] = { lv: info.lv, xp: totalXp, updatedAt: Date.now() };
+    localStorage.setItem("realms_member_levels", JSON.stringify(map));
+  }
+}
+
+(function hookMemberLevelDisplay() {
+  // XP加算時に自分のレベルも即座に共有データへ反映
+  const _prevAddXp = window.addPortalXp;
+  if (typeof _prevAddXp === "function") {
+    window.addPortalXp = function(...args) {
+      const res = _prevAddXp.apply(this, args);
+      syncMyLevelToSharedMap();
+      if (typeof window.renderMembers === "function") window.renderMembers();
+      return res;
+    };
+  }
+
+  // メンバー一覧の各カードに「Lv.〇」タグを追加表示
+  const _prevRenderMembersForLv = window.renderMembers;
+  if (typeof _prevRenderMembersForLv === "function") {
+    window.renderMembers = function(...args) {
+      _prevRenderMembersForLv.apply(this, args);
+      const grid = document.getElementById("memberGrid");
+      if (!grid) return;
+
+      const lvMap = getMemberLevelsMap();
+      const me = ((typeof playerName !== "undefined" && playerName) ? playerName : (localStorage.getItem("realms_player_name") || "")).trim();
+
+      grid.querySelectorAll(".member-card").forEach(card => {
+        card.querySelector(".member-lv-badge")?.remove();
+        const nameEl = card.querySelector("strong");
+        if (!nameEl) return;
+
+        const mName = nameEl.innerText.trim();
+        let lv = 1;
+        if (mName === me) {
+          const myXp = parseInt(localStorage.getItem("realms_portal_xp") || "15", 10) || 15;
+          lv = typeof calcLevelProgressFromTotalXp === "function" ? calcLevelProgressFromTotalXp(myXp).lv : 1;
+        } else if (lvMap[mName] && lvMap[mName].lv) {
+          lv = lvMap[mName].lv;
+        }
+
+        const lvSpan = document.createElement("span");
+        lvSpan.className = "tag member-lv-badge";
+        lvSpan.style.cssText = "margin-left:5px;background:rgba(16,185,129,0.18);color:#10b981;border:1px solid rgba(16,185,129,0.45);font-weight:bold;font-size:0.74rem;";
+        lvSpan.innerText = `Lv.${lv}`;
+        nameEl.after(lvSpan);
+      });
+    };
+  }
+
+  syncMyLevelToSharedMap();
+  if (typeof window.renderMembers === "function") window.renderMembers();
+  setInterval(syncMyLevelToSharedMap, 5000);
+})();
+
