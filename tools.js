@@ -1030,3 +1030,63 @@ function clearPortalGlobalSearch() {
     }
   }
 })();
+
+// ==================== 軽量GPUアニメーション＆立体感UI（読み込み遅延ゼロ版） ====================
+(function injectPortalElevationAndMotion() {
+  if (document.getElementById("portalMotionStyle")) return;
+  const style = document.createElement("style");
+  style.id = "portalMotionStyle";
+  style.textContent = `
+    /* 1. ページ切替時の高速フェード＆スライド（0.22sで待ち時間ゼロ） */
+    @keyframes portalPageEnter {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .page.active {
+      animation: portalPageEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    /* 2. カードとメニューの立体感（ハイライト枠＋ソフトシャドウ） */
+    .card {
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(128, 128, 128, 0.22);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    body.light .card {
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+
+    .home-item, .wish-item, .qa-item, .event-item, .sched-item, .member-card {
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.14s ease, border-color 0.14s ease;
+      will-change: transform;
+    }
+    body.light .home-item, body.light .wish-item {
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    /* 3. タップ＆ホバー時の心地よい立体リアクション */
+    @media (hover: hover) {
+      .home-item:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      }
+    }
+    .home-item:active, .btn-primary:active, .btn-sub:active, .btn-del:active, .vote-btn:active, .chip:active {
+      transform: scale(0.96);
+    }
+    .btn-primary, .btn-sub, .btn-del, .vote-btn, .chip, .back-btn {
+      transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-primary {
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+    }
+
+    /* 4. トースト通知の弾むような表示 */
+    #toast {
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  `;
+  document.head.appendChild(style);
+})();
+
