@@ -1090,3 +1090,405 @@ function clearPortalGlobalSearch() {
   document.head.appendChild(style);
 })();
 
+// ==================== マイクラ遊び心パック（UI切替・XPバー・バッジ・ドット絵・座標地図） ====================
+const MC_BADGES = [
+  { id: "none", label: "なし", icon: "" },
+  { id: "dia", label: "ダイヤ採掘師", icon: "💎" },
+  { id: "sword", label: "冒険・討伐者", icon: "⚔️" },
+  { id: "build", label: "建築クラフトマン", icon: "🧱" },
+  { id: "redstone", label: "レッドストーン技師", icon: "⚡" },
+  { id: "farm", label: "農業・牧場主", icon: "🌾" },
+  { id: "compass", label: "地図・開拓者", icon: "🧭" },
+  { id: "potion", label: "錬金術師", icon: "🧪" },
+  { id: "crown", label: "王冠・レジェンド", icon: "👑" }
+];
+
+let isMinecraftUI = localStorage.getItem("realms_mc_ui") === "on";
+let myMcBadge = localStorage.getItem("realms_mc_badge") || "none";
+
+function getMyBadgeIcon() {
+  const found = MC_BADGES.find(b => b.id === myMcBadge);
+  return found ? found.icon : "";
+}
+
+// 経験値（XP）管理
+function getPortalXp() {
+  return parseInt(localStorage.getItem("realms_portal_xp") || "15", 10);
+}
+
+function addPortalXp(amount = 10, reason = "") {
+  const prevXp = getPortalXp();
+  const prevLv = Math.floor(prevXp / 100) + 1;
+  const nextXp = prevXp + amount;
+  const nextLv = Math.floor(nextXp / 100) + 1;
+  localStorage.setItem("realms_portal_xp", String(nextXp));
+  renderMcXpBar();
+
+  if (nextLv > prevLv) {
+    if (typeof showToast === "function") showToast(`🎉 レベルアップ！ Lv.${nextLv} になりました！`);
+    if (typeof playTone === "function") {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.14, i * 0.09, 0.14, "triangle"));
+    }
+  } else if (reason && isMinecraftUI && typeof showToast === "function") {
+    showToast(`+${amount} XP（${reason}）`);
+  }
+}
+
+function renderMcXpBar() {
+  const barWrap = document.getElementById("mcXpBarContainer");
+  if (!barWrap) return;
+  barWrap.style.display = isMinecraftUI ? "block" : "none";
+  if (!isMinecraftUI) return;
+
+  const xp = getPortalXp();
+  const lv = Math.floor(xp / 100) + 1;
+  const pct = xp % 100;
+  const badge = getMyBadgeIcon();
+  const name = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+
+  barWrap.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;margin-bottom:3px;">
+      <span>${badge ? badge + " " : ""}<strong>${escapeHtml(name)}</strong></span>
+      <span style="color:#7cfc00;font-weight:bold;text-shadow:1px 1px 0 #000;">Lv.${lv} (${pct}/100 XP)</span>
+    </div>
+    <div style="height:8px;background:#1b1b1b;border:2px solid #3c3c3c;border-radius:2px;overflow:hidden;">
+      <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#4caf50,#8bc34a);transition:width 0.3s ease;"></div>
+    </div>
+  `;
+}
+
+// マイクラ風UI ⇔ 通常UI の切り替え
+function toggleMinecraftUI() {
+  isMinecraftUI = !isMinecraftUI;
+  localStorage.setItem("realms_mc_ui", isMinecraftUI ? "on" : "off");
+  applyMinecraftUIState();
+  if (typeof showToast === "function") {
+    showToast(isMinecraftUI ? "⛏️ マイクラ風UIに切り替えました！" : "✨ 通常UIに戻しました");
+  }
+}
+
+function applyMinecraftUIState() {
+  document.body.classList.toggle("mc-theme", isMinecraftUI);
+  const btn = document.getElementById("btnToggleMcUi");
+  if (btn) btn.innerText = `UIテーマ切替：現在 ${isMinecraftUI ? "⛏️ マイクラ風UI" : "✨ 通常UI"}`;
+  renderMcXpBar();
+}
+
+function selectMyMcBadge(badgeId) {
+  myMcBadge = badgeId;
+  localStorage.setItem("realms_mc_badge", badgeId);
+  renderMcXpBar();
+  const sEl = document.getElementById("sidebarPlayerInfo");
+  if (sEl && typeof playerName !== "undefined") {
+    const icon = getMyBadgeIcon();
+    sEl.innerText = `ログイン中: ${icon ? icon + " " : ""}${playerName || "ゲスト"}`;
+  }
+  if (typeof showToast === "function") showToast("カスタムバッジを変更しました！");
+}
+
+// ネザーゲート風ページ遷移エフェクト（マイクラUI時のみ発動）
+function triggerNetherPortalFlash() {
+  if (!isMinecraftUI) return;
+  let overlay = document.getElementById("netherPortalOverlay");
+  if (!overlay) {
+    overlay = document.createElement("div");
+    overlay.id = "netherPortalOverlay";
+    overlay.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9998;opacity:0;background:radial-gradient(circle, rgba(168,85,247,0.35) 0%, rgba(88,28,135,0.65) 100%);transition:opacity 0.22s ease;";
+    document.body.appendChild(overlay);
+  }
+  overlay.style.opacity = "1";
+  setTimeout(() => { overlay.style.opacity = "0"; }, 220);
+}
+// ==================== 地図アイテム風「座標ミニマップ」 ====================
+let _mapWorldFilter = "現世";
+
+function setCoordMapWorld(w) {
+  _mapWorldFilter = w;
+  renderCoordMiniMap();
+}
+
+function renderCoordMiniMap() {
+  const box = document.getElementById("coordMiniMapBox");
+  if (!box) return;
+
+  let list = new Array();
+  try { list = JSON.parse(localStorage.getItem("realms_coords") || "[]"); } catch (e) {}
+
+  const points = new Array();
+  list.forEach(c => {
+    if (c.world !== _mapWorldFilter) return;
+    const m = String(c.pos || "").match(/X\s*[:：]?\s*(-?\d+).*?Z\s*[:：]?\s*(-?\d+)/i);
+    if (m) {
+      points.push({ name: c.name, pos: c.pos, x: parseInt(m[1], 10), z: parseInt(m[2], 10) });
+    }
+  });
+
+  const maxRange = Math.max(500, ...points.map(p => Math.max(Math.abs(p.x), Math.abs(p.z))) * 1.15);
+  const pinsHtml = points.map(p => {
+    const leftPct = 50 + (p.x / maxRange) * 44;
+    const topPct = 50 + (p.z / maxRange) * 44;
+    return `
+      <div onclick="copyText('${escapeHtml(p.pos)}')" title="${escapeHtml(p.name)} (${escapeHtml(p.pos)})"
+           style="position:absolute;left:${leftPct}%;top:${topPct}%;transform:translate(-50%,-50%);cursor:pointer;text-align:center;z-index:2;">
+        <div style="width:10px;height:10px;background:#ff3b30;border:2px solid #fff;border-radius:50%;margin:0 auto;box-shadow:0 1px 4px rgba(0,0,0,0.6);"></div>
+        <span style="display:inline-block;background:rgba(0,0,0,0.75);color:#fff;font-size:0.65rem;padding:1px 4px;border-radius:3px;white-space:nowrap;margin-top:1px;">${escapeHtml(p.name)}</span>
+      </div>
+    `;
+  }).join("");
+
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px;">
+      <strong style="font-size:0.88rem;">🗺️ 座標ミニマップ（ピンをタップでコピー）</strong>
+      <div style="display:flex;gap:4px;">
+        ${["現世", "ネザー", "エンド"].map(w => `<button type="button" class="${_mapWorldFilter === w ? "btn-primary" : "btn-sub"}" style="padding:3px 8px;font-size:0.75rem;" onclick="setCoordMapWorld('${w}')">${w}</button>`).join("")}
+      </div>
+    </div>
+    <div style="position:relative;height:210px;border-radius:8px;overflow:hidden;border:2px solid #8b7355;background-color:#d8c39e;background-image:linear-gradient(rgba(139,115,85,0.22) 1px, transparent 1px),linear-gradient(90deg, rgba(139,115,85,0.22) 1px, transparent 1px);background-size:20px 20px;">
+      <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(139,115,85,0.5);"></div>
+      <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(139,115,85,0.5);"></div>
+      <span style="position:absolute;left:51%;top:51%;font-size:0.62rem;color:#5c4931;font-weight:bold;">(0,0)</span>
+      <span style="position:absolute;top:4px;left:50%;transform:translateX(-50%);font-size:0.65rem;color:#5c4931;font-weight:bold;">北 (-Z)</span>
+      ${pinsHtml}
+      ${points.length === 0 ? `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#5c4931;font-size:0.8rem;">このワールドの座標ピンはまだありません</div>` : ""}
+    </div>
+  `;
+}
+
+// ==================== 16×16 ミニドット絵お絵描きボード ====================
+const PIXEL_PALETTE = ["#222222", "#ffffff", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#00acc1", "#1e88e5", "#8e24aa", "#6d4c41", "#f48fb1", "#90a4ae"];
+let _pixelGrid = Array(256).fill("");
+let _pixelColor = "#43a047";
+let _isPixelDrawing = false;
+
+function getPixelArts() {
+  try {
+    const arr = JSON.parse(localStorage.getItem("realms_pixel_arts") || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+
+function paintPixelCell(idx) {
+  if (idx < 0 || idx >= 256) return;
+  _pixelGrid[idx] = _pixelColor === "ERASE" ? "" : _pixelColor;
+  const cell = document.getElementById("pxCell-" + idx);
+  if (cell) cell.style.background = _pixelGrid[idx] || "transparent";
+}
+
+function clearPixelCanvas() {
+  _pixelGrid = Array(256).fill("");
+  renderPixelArtPage();
+}
+
+function postPixelArt() {
+  const titleInp = document.getElementById("pixelArtTitle");
+  const title = titleInp ? titleInp.value.trim() : "";
+  if (!title) { alert("ドット絵のタイトルを入力してください"); return; }
+  if (!_pixelGrid.some(c => c)) { alert("マス目を塗ってから投稿してください"); return; }
+
+  const list = getPixelArts();
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const now = new Date();
+  list.unshift({
+    id: "px-" + Date.now(),
+    title,
+    author: me,
+    time: `${now.getMonth() + 1}/${now.getDate()}`,
+    grid: [..._pixelGrid],
+    likes: new Array()
+  });
+  localStorage.setItem("realms_pixel_arts", JSON.stringify(list));
+  _pixelGrid = Array(256).fill("");
+  addPortalXp(20, "ドット絵投稿");
+  renderPixelArtPage();
+  if (typeof showToast === "function") showToast("ドット絵をみんなに公開しました！");
+}
+
+function toggleLikePixelArt(id) {
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const list = getPixelArts();
+  const item = list.find(x => x.id === id);
+  if (!item) return;
+  item.likes = item.likes || new Array();
+  const idx = item.likes.indexOf(me);
+  if (idx >= 0) item.likes.splice(idx, 1);
+  else item.likes.push(me);
+  localStorage.setItem("realms_pixel_arts", JSON.stringify(list));
+  renderPixelArtPage();
+}
+
+function deletePixelArt(id) {
+  if (!confirm("このドット絵を削除しますか？")) return;
+  const next = getPixelArts().filter(x => x.id !== id);
+  localStorage.setItem("realms_pixel_arts", JSON.stringify(next));
+  renderPixelArtPage();
+}
+function renderPixelArtPage() {
+  const root = document.getElementById("pixelArtPageContainer");
+  if (!root) return;
+  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
+  const isAdmin = typeof isAdminDevice !== "undefined" && isAdminDevice;
+  const arts = getPixelArts();
+
+  const paletteHtml = PIXEL_PALETTE.map(col => `
+    <button type="button" onclick="_pixelColor='${col}';renderPixelArtPage();"
+            style="width:24px;height:24px;border-radius:4px;background:${col};border:${_pixelColor === col ? "3px solid #00e676" : "1px solid #888"};cursor:pointer;"></button>
+  `).join("") + `<button type="button" class="${_pixelColor === "ERASE" ? "btn-primary" : "btn-sub"}" style="padding:2px 8px;font-size:0.75rem;" onclick="_pixelColor='ERASE';renderPixelArtPage();">消しゴム</button>`;
+
+  const cellsHtml = _pixelGrid.map((col, i) => `
+    <div id="pxCell-${i}"
+         onmousedown="_isPixelDrawing=true;paintPixelCell(${i})"
+         onmouseover="if(_isPixelDrawing)paintPixelCell(${i})"
+         ontouchstart="event.preventDefault();paintPixelCell(${i})"
+         style="aspect-ratio:1/1;background:${col || "transparent"};border:1px solid rgba(128,128,128,0.22);cursor:crosshair;"></div>
+  `).join("");
+
+  const galleryHtml = arts.length === 0
+    ? `<p class="note-small">まだ投稿されたドット絵はありません。最初の作品を描いてみよう！</p>`
+    : `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px;">
+        ${arts.map(a => {
+          const miniCells = (a.grid || new Array()).map(c => `<div style="aspect-ratio:1/1;background:${c || "transparent"};"></div>`).join("");
+          const liked = (a.likes || new Array()).includes(me);
+          return `
+            <div class="wish-item" style="padding:8px;text-align:center;">
+              <div style="display:grid;grid-template-columns:repeat(16,1fr);width:112px;height:112px;margin:0 auto 6px;border:1px solid rgba(128,128,128,0.35);background:rgba(128,128,128,0.06);">${miniCells}</div>
+              <div style="font-weight:bold;font-size:0.85rem;">${escapeHtml(a.title)}</div>
+              <div class="note-small" style="margin:2px 0 6px;">作: ${escapeHtml(a.author)}</div>
+              <div style="display:flex;justify-content:center;gap:4px;">
+                <button type="button" class="vote-btn ${liked ? "voted-yes" : ""}" style="padding:2px 8px;font-size:0.75rem;" onclick="toggleLikePixelArt('${a.id}')">❤️ ${(a.likes || new Array()).length}</button>
+                ${(a.author === me || isAdmin) ? `<button type="button" class="btn-del" style="padding:2px 6px;font-size:0.72rem;" onclick="deletePixelArt('${a.id}')">削除</button>` : ""}
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>`;
+
+  root.innerHTML = `
+    <button class="back-btn" onclick="goPage('home')">← ホームに戻る</button>
+    <div class="card">
+      <div class="card-head">
+        <h2>16×16 ミニドット絵ボード</h2>
+        <button type="button" class="btn-sub" onclick="clearPixelCanvas()">全消し</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;align-items:center;">${paletteHtml}</div>
+      <div onmouseup="_isPixelDrawing=false" onmouseleave="_isPixelDrawing=false"
+           style="display:grid;grid-template-columns:repeat(16,1fr);max-width:288px;margin:0 auto 10px;border:2px solid rgba(128,128,128,0.45);user-select:none;touch-action:none;">
+        ${cellsHtml}
+      </div>
+      <div class="form-row" style="margin-bottom:0;">
+        <input type="text" id="pixelArtTitle" placeholder="作品タイトル（例：クリーパー、ダイヤの剣）" />
+        <button type="button" class="btn-primary" onclick="postPixelArt()">投稿する</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>みんなのドット絵ギャラリー</h2>
+      ${galleryHtml}
+    </div>
+  `;
+}
+
+(function initMinecraftPlayPack() {
+  // 1. マイクラ風UI専用CSS（.mc-theme 付与時のみ有効化）
+  if (!document.getElementById("mcThemeStyle")) {
+    const st = document.createElement("style");
+    st.id = "mcThemeStyle";
+    st.textContent = `
+      body.mc-theme { background-color: #1d1f1d; background-image: radial-gradient(rgba(76,175,80,0.08) 1px, transparent 0); background-size: 16px 16px; }
+      body.mc-theme.light { background-color: #e8efe6; }
+      body.mc-theme .card { border: 2px solid #555 !important; border-radius: 4px !important; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.12), inset -2px -2px 0 rgba(0,0,0,0.35), 0 4px 0 rgba(0,0,0,0.25) !important; }
+      body.mc-theme .home-item { border: 2px solid #5b8731 !important; border-radius: 4px !important; box-shadow: inset 2px 2px 0 rgba(255,255,255,0.15), 0 3px 0 #2d4716 !important; }
+      body.mc-theme .btn-primary { background: #4caf50 !important; border: 2px solid #2e7d32 !important; border-radius: 3px !important; box-shadow: inset 1px 1px 0 rgba(255,255,255,0.3), 0 2px 0 #1b5e20 !important; }
+      body.mc-theme .btn-sub { border-radius: 3px !important; border: 2px solid #666 !important; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  // 2. ホーム上部に経験値バー枠を挿入
+  const homePage = document.getElementById("page-home");
+  if (homePage && !document.getElementById("mcXpBarContainer")) {
+    const xpDiv = document.createElement("div");
+    xpDiv.id = "mcXpBarContainer";
+    xpDiv.className = "card";
+    xpDiv.style.cssText = "padding:8px 12px;margin-bottom:10px;display:none;";
+    homePage.insertBefore(xpDiv, homePage.firstChild);
+  }
+
+  // 3. 座標共有ページにミニマップ枠を挿入
+  const coordCard = document.querySelector("#page-coord .card");
+  if (coordCard && !document.getElementById("coordMiniMapBox")) {
+    const mapDiv = document.createElement("div");
+    mapDiv.id = "coordMiniMapBox";
+    mapDiv.style.cssText = "margin-bottom:12px;";
+    const tbl = coordCard.querySelector("table, .table-wrap, #coordBody");
+    if (tbl && tbl.parentElement) tbl.parentElement.insertBefore(mapDiv, tbl);
+    else coordCard.appendChild(mapDiv);
+  }
+
+  // 4. ドット絵ページの追加
+  const container = document.querySelector(".container");
+  if (container && !document.getElementById("page-pixel")) {
+    const pDiv = document.createElement("div");
+    pDiv.id = "page-pixel";
+    pDiv.className = "page";
+    pDiv.innerHTML = `<div id="pixelArtPageContainer"></div>`;
+    container.appendChild(pDiv);
+  }
+  const sideNav = document.querySelector(".sidebar-nav");
+  if (sideNav && !document.getElementById("side-pixel")) {
+    const b = document.createElement("button");
+    b.id = "side-pixel";
+    b.innerHTML = `<span>ドット絵</span>`;
+    b.onclick = () => { goPage("pixel"); renderPixelArtPage(); };
+    sideNav.insertBefore(b, document.getElementById("side-settings") || null);
+  }
+  const homeGrid = document.querySelector("#page-home .home-grid");
+  if (homeGrid && !document.getElementById("homeMenuPixel")) {
+    const item = document.createElement("div");
+    item.id = "homeMenuPixel";
+    item.className = "home-item";
+    item.innerHTML = `<span class="home-item-title">ドット絵</span>`;
+    item.onclick = () => { goPage("pixel"); renderPixelArtPage(); };
+    homeGrid.appendChild(item);
+  }
+
+  // 5. 個人設定画面に「マイクラ風UI切替」と「カスタムバッジ選択」を追加
+  const settingsCard = document.querySelector("#page-settings .card");
+  if (settingsCard && !document.getElementById("btnToggleMcUi")) {
+    const h3 = document.createElement("h3");
+    h3.innerText = "マイクラ風UI ＆ カスタムバッジ設定";
+    const row = document.createElement("div");
+    row.className = "form-row";
+    row.innerHTML = `<button type="button" id="btnToggleMcUi" class="btn-primary" onclick="toggleMinecraftUI()"></button>`;
+    const badgeWrap = document.createElement("div");
+    badgeWrap.className = "chip-group";
+    badgeWrap.style.marginBottom = "10px";
+    badgeWrap.innerHTML = MC_BADGES.map(b => `
+      <div class="chip${myMcBadge === b.id ? " selected" : ""}" onclick="document.querySelectorAll('#page-settings .chip').forEach(c=>c.classList.remove('selected'));this.classList.add('selected');selectMyMcBadge('${b.id}')">${b.icon ? b.icon + " " : ""}${b.label}</div>
+    `).join("");
+    settingsCard.append(h3, row, badgeWrap);
+  }
+
+  // 6. ページ遷移時のネザーゲート演出＆XP付与フック
+  const _origGoPage = window.goPage;
+  if (typeof _origGoPage === "function") {
+    window.goPage = function(page, ...args) {
+      triggerNetherPortalFlash();
+      _origGoPage.call(this, page, ...args);
+      if (page === "coord") renderCoordMiniMap();
+      if (page === "pixel") renderPixelArtPage();
+    };
+  }
+  ["sendChat", "addCoord", "addWish", "sendWishPost", "addQuestion"].forEach(fnName => {
+    const orig = window[fnName];
+    if (typeof orig === "function") {
+      window[fnName] = function(...args) {
+        const res = orig.apply(this, args);
+        addPortalXp(10, "ポータル活動");
+        if (fnName === "addCoord") renderCoordMiniMap();
+        return res;
+      };
+    }
+  });
+
+  applyMinecraftUIState();
+  renderCoordMiniMap();
+})();
