@@ -1453,152 +1453,32 @@ function buildAdminTabMenuUI() {
   renderCoordMiniMap();
 })();
 
-// ==================== メンバー一覧に各自の獲得バッジを全員公開表示 ====================
-(function injectBadgesIntoMemberCards() {
-  const _origRenderMembers = window.renderMembers;
-  if (typeof _origRenderMembers !== "function") return;
+// ==================== 経験値バー（ノーマルUI統合・バッジ非表示版） ＆ バッジ視認性強化 ====================
+let showXpBarSetting = localStorage.getItem("realms_show_xp_bar") !== "off";
 
-  window.renderMembers = function(...args) {
-    _origRenderMembers.apply(this, args);
-    const grid = document.getElementById("memberGrid");
-    if (!grid) return;
-
-    const allBadges = typeof getGrantedBadges === "function" ? getGrantedBadges() : [];
-    const cards = grid.querySelectorAll(".member-card");
-
-    cards.forEach(card => {
-      card.querySelector(".member-badges-row")?.remove();
-      const nameEl = card.querySelector("strong");
-      if (!nameEl) return;
-      const mName = nameEl.innerText.trim();
-      const hisBadges = allBadges.filter(b => b.holder === mName);
-
-      if (hisBadges.length > 0) {
-        const row = document.createElement("div");
-        row.className = "member-badges-row";
-        row.style.cssText = "display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(128,128,128,0.28);";
-        row.innerHTML = hisBadges.map(b => {
-          const txt = typeof formatBadgeText === "function" ? formatBadgeText(b) : `${b.icon} ${b.title}`;
-          return `<span class="tag" style="background:${b.tierBg || "rgba(128,128,128,0.2)"};border:1px solid ${b.tierColor || "#888"};font-size:0.74rem;">${escapeHtml(txt)}</span>`;
-        }).join("");
-        card.appendChild(row);
-      }
-    });
-  };
-
-  if (typeof window.renderMembers === "function") window.renderMembers();
-})();
+function toggleXpBarVisibility() {
+  showXpBarSetting = !showXpBarSetting;
+  localStorage.setItem("realms_show_xp_bar", showXpBarSetting ? "on" : "off");
+  const btn = document.getElementById("btnToggleXpBar");
+  if (btn) btn.innerText = `経験値バー表示：現在 ${showXpBarSetting ? "ON（表示）" : "OFF（非表示）"}`;
+  if (typeof renderMcXpBar === "function") renderMcXpBar();
+  if (typeof showToast === "function") showToast(showXpBarSetting ? "経験値バーを表示しました" : "経験値バーを非表示にしました");
+}
 
 function getBadgeVisualStyle(tierId) {
   const id = String(tierId || "");
-  if (id.startsWith("coal")) {
-    return "background:#1f2328;color:#ffffff;border:1.5px solid #57606a;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.6);";
-  }
-  if (id.startsWith("copper")) {
-    return "background:#d96b27;color:#ffffff;border:1.5px solid #f59e0b;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
-  }
-  if (id.startsWith("iron")) {
-    return "background:#e2e8f0;color:#1e293b;border:1.5px solid #94a3b8;font-weight:bold;";
-  }
-  if (id.startsWith("gold")) {
-    return "background:#facc15;color:#1c1917;border:1.5px solid #ca8a04;font-weight:bold;";
-  }
-  if (id.startsWith("rs")) {
-    return "background:#dc2626;color:#ffffff;border:1.5px solid #f87171;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
-  }
-  if (id.startsWith("lapis")) {
-    return "background:#2563eb;color:#ffffff;border:1.5px solid #60a5fa;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
-  }
-  if (id.startsWith("dia")) {
-    return "background:#06b6d4;color:#082f49;border:1.5px solid #67e8f9;font-weight:bold;";
-  }
-  if (id === "netherite") {
-    return "background:#7e22ce;color:#ffffff;border:1.5px solid #d8b4fe;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.5);";
-  }
+  if (id.startsWith("coal")) return "background:#1f2328;color:#ffffff;border:1.5px solid #57606a;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.6);";
+  if (id.startsWith("copper")) return "background:#d96b27;color:#ffffff;border:1.5px solid #f59e0b;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
+  if (id.startsWith("iron")) return "background:#e2e8f0;color:#1e293b;border:1.5px solid #94a3b8;font-weight:bold;";
+  if (id.startsWith("gold")) return "background:#facc15;color:#1c1917;border:1.5px solid #ca8a04;font-weight:bold;";
+  if (id.startsWith("rs")) return "background:#dc2626;color:#ffffff;border:1.5px solid #f87171;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
+  if (id.startsWith("lapis")) return "background:#2563eb;color:#ffffff;border:1.5px solid #60a5fa;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.45);";
+  if (id.startsWith("dia")) return "background:#06b6d4;color:#082f49;border:1.5px solid #67e8f9;font-weight:bold;";
+  if (id === "netherite") return "background:#7e22ce;color:#ffffff;border:1.5px solid #d8b4fe;font-weight:bold;text-shadow:0 1px 1px rgba(0,0,0,0.5);";
   return "background:rgba(128,128,128,0.25);font-weight:bold;";
 }
 
-window.renderMyBadgeSelector = function() {
-  const wrap = document.getElementById("myGrantedBadgesContainer");
-  if (!wrap) return;
-  const me = (typeof playerName !== "undefined" && playerName) ? playerName : "ゲスト";
-  const mine = typeof getGrantedBadges === "function" ? getGrantedBadges().filter(b => b.holder === me) : [];
-
-  if (mine.length === 0) {
-    wrap.innerHTML = `<p class="note-small">現在持っている特別バッジはありません（イベント優勝やギネス記録で管理者から授与されます）。</p>`;
-    return;
-  }
-
-  wrap.innerHTML = `
-    <div class="chip-group">
-      <div class="chip${myMcBadge === "none" ? " selected" : ""}" onclick="selectMyMcBadge('none')">なし</div>
-      ${mine.map(b => `
-        <div class="chip${myMcBadge === b.id ? " selected" : ""}" style="${getBadgeVisualStyle(b.tierId)}" onclick="selectMyMcBadge('${b.id}')">${escapeHtml(formatBadgeText(b))}</div>
-      `).join("")}
-    </div>
-  `;
-};
-
-window.renderAdminBadgeManager = function() {
-  const wrap = document.getElementById("adminBadgeManagerBox");
-  if (!wrap) return;
-  const list = typeof getGrantedBadges === "function" ? getGrantedBadges() : [];
-
-  const sel = document.getElementById("adminBadgeMemberSel");
-  if (sel && typeof members !== "undefined" && Array.isArray(members)) {
-    const curVal = sel.value;
-    sel.innerHTML = `<option value="">-- メンバーを選択 --</option>` + members.map(m => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join("");
-    if (curVal) sel.value = curVal;
-  }
-
-  wrap.innerHTML = list.length === 0
-    ? `<p class="note-small">まだ授与された特別バッジはありません。</p>`
-    : list.map(b => `
-      <div class="wish-item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;padding:8px 10px;flex-wrap:wrap;">
-        <div>
-          <span class="tag" style="${getBadgeVisualStyle(b.tierId)}">${escapeHtml(b.icon)} ${escapeHtml(b.catLabel)} / ${escapeHtml(b.tierLabel)}</span>
-          <strong style="margin-left:4px;">${escapeHtml(b.title)}</strong>
-          <div class="note-small" style="margin:3px 0 0;">授与先: <strong>${escapeHtml(b.holder)}</strong> (${escapeHtml(b.date)})</div>
-        </div>
-        <div style="display:flex;gap:4px;align-items:center;">
-          ${b.tierId === "netherite" ? `
-            <input type="number" id="bdgRateInp-${b.id}" value="${b.rate || 1000}" style="width:76px;padding:4px 6px;font-size:0.8rem;" />
-            <button type="button" class="btn-sub" style="padding:4px 8px;font-size:0.76rem;" onclick="adminUpdateBadgeRate('${b.id}')">レート更新</button>
-          ` : ""}
-          <button type="button" class="btn-del" onclick="adminRevokeBadge('${b.id}')">取消</button>
-        </div>
-      </div>
-    `).join("");
-};
-
-(function hookBadgeColorsAndXpSettings() {
-  const _prevRenderMembers = window.renderMembers;
-  if (typeof _prevRenderMembers === "function") {
-    window.renderMembers = function(...args) {
-      _prevRenderMembers.apply(this, args);
-      const grid = document.getElementById("memberGrid");
-      if (!grid) return;
-      const allBadges = typeof getGrantedBadges === "function" ? getGrantedBadges() : [];
-      grid.querySelectorAll(".member-card").forEach(card => {
-        card.querySelector(".member-badges-row")?.remove();
-        const nameEl = card.querySelector("strong");
-        if (!nameEl) return;
-        const mName = nameEl.innerText.trim();
-        const hisBadges = allBadges.filter(b => b.holder === mName);
-        if (hisBadges.length > 0) {
-          const row = document.createElement("div");
-          row.className = "member-badges-row";
-          row.style.cssText = "display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(128,128,128,0.28);";
-          row.innerHTML = hisBadges.map(b => {
-            const txt = typeof formatBadgeText === "function" ? formatBadgeText(b) : `${b.icon} ${b.title}`;
-            return `<span class="tag" style="${getBadgeVisualStyle(b.tierId)}font-size:0.74rem;padding:2px 7px;">${escapeHtml(txt)}</span>`;
-          }).join("");
-          card.appendChild(row);
-        }
-      });
-    };
-  }
-
+(function injectXpBarSettingButton() {
   const mcBtn = document.getElementById("btnToggleMcUi");
   if (mcBtn && mcBtn.parentElement && !document.getElementById("btnToggleXpBar")) {
     const xpBtn = document.createElement("button");
@@ -1609,11 +1489,6 @@ window.renderAdminBadgeManager = function() {
     xpBtn.onclick = toggleXpBarVisibility;
     mcBtn.parentElement.appendChild(xpBtn);
   }
-
-  if (typeof window.renderMcXpBar === "function") window.renderMcXpBar();
-  if (typeof window.renderMyBadgeSelector === "function") window.renderMyBadgeSelector();
-  if (typeof window.renderAdminBadgeManager === "function") window.renderAdminBadgeManager();
-  if (typeof window.renderMembers === "function") window.renderMembers();
 })();
 
 // ==================== バッジ集約表示・自動反映・XP連動システム ====================
